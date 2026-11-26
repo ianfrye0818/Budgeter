@@ -161,3 +161,26 @@ export type Debt = {
   /** Earliest snapshot, for progress. */
   startingBalanceCents: number
 }
+
+// ---- Spreadsheet import --------------------------------------------------
+
+export type ImportPreview = {
+  months: { id: YearMonth; sheet: string; paydays: number; incomeCents: number; plannedCents: number; exists: boolean }[]
+  categories: { total: number; new: number }
+  accounts: { total: number; new: number }
+  payees: { total: number; new: number }
+  funds: string[]
+  debts: { name: string; balanceCents: number; minPaymentCents: number; exists: boolean }[]
+  warnings: string[]
+}
+
+export type ImportResult = {
+  monthsCreated: YearMonth[]
+  monthsReplaced: YearMonth[]
+  monthsSkipped: YearMonth[]
+  categoriesCreated: number
+  accountsCreated: number
+  payeesCreated: number
+  debtsCreated: number
+  snapshotsAdded: number
+}

@@ -4,12 +4,13 @@ import { AccountsPage } from '@/features/accounts/accounts-page'
 import { DashboardPage } from '@/features/dashboard/dashboard-page'
 import { DebtsPage } from '@/features/debts/debts-page'
 import { FundsPage } from '@/features/funds/funds-page'
+import { ImportPage } from '@/features/import/import-page'
 import { IncomePage } from '@/features/income/income-page'
 import { PayeesPage } from '@/features/payees/payees-page'
 import { PlanPage } from '@/features/plan/plan-page'
 import { ResultsPage } from '@/features/results/results-page'
 import { TransactionsPage } from '@/features/transactions/transactions-page'
-import { Placeholder } from '@/routes/placeholder'
+import { NotFound } from '@/routes/not-found'
 import { RootLayout } from '@/routes/root-layout'
 
 export const router = createBrowserRouter([
@@ -26,7 +27,8 @@ export const router = createBrowserRouter([
       { path: 'payees', element: <PayeesPage /> },
       { path: 'accounts', element: <AccountsPage /> },
       { path: 'income', element: <IncomePage /> },
-      { path: 'import', element: <Placeholder title="Import" description="Bring in your existing spreadsheet." /> },
+      { path: 'import', element: <ImportPage /> },
+      { path: '*', element: <NotFound /> },
     ],
   },
 ])
