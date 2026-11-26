@@ -102,6 +102,40 @@ describe('/api/actuals-import', () => {
     expect(cleared.payeeActual.has(gas.id)).toBe(false)
   })
 
+  it('sends unmapped spending to a catch-all payee and keeps the Quicken category', async () => {
+    const { t, groceries } = await setup()
+    const cat = (await t.get<Category[]>('/categories')).body[0]
+    const unbudgeted = (await t.post<Payee>('/payees', { categoryId: cat.id, name: 'Unbudgeted spending' })).body
+    const csv = [
+      'Date,Account,Payee,Category,Memo,Amount',
+      '11/7/2026,Citi Costco,Costco,Food:Groceries,,-100.00',
+      '11/12/2026,Acme Bank,Netflix,Entertainment,,-15.49',
+      '11/14/2026,Acme Bank,Old Navy,Shopping:Clothing,,-42.00',
+      '11/16/2026,Acme Bank,Venmo,Gifts Received,,25.00', // unmapped money in: still skipped
+    ].join('\n')
+    const preview = (await t.post<ActualsPreview>('/actuals-import/preview', { csv })).body
+    expect(preview.fallbackPayeeId).toBeNull()
+    const groceriesRule = { kind: 'category', key: preview.categories.find((c) => c.label === 'Food:Groceries')!.key, label: 'Food:Groceries', target: 'payee', targetId: groceries.id }
+
+    const result = (await t.post<ActualsResult>('/actuals-import/apply', { csv, rules: [groceriesRule], fallbackPayeeId: unbudgeted.id })).body
+    expect(result).toMatchObject({
+      transactionsCreated: 3,
+      fallbackRows: 2,
+      fallbackCents: 1549 + 4200,
+      fallbackCategories: ['Entertainment', 'Shopping:Clothing'],
+      unmapped: 1,
+    })
+    const txns = (await t.get<Transaction[]>(`/transactions?payeeId=${unbudgeted.id}`)).body
+    expect(txns.map((x) => [x.memo, x.sourceCategory, x.amountCents])).toEqual([
+      ['Old Navy', 'Shopping:Clothing', 4200],
+      ['Netflix', 'Entertainment', 1549],
+    ])
+    // Remembered for next time; null turns it off
+    expect((await t.post<ActualsPreview>('/actuals-import/preview', { csv })).body.fallbackPayeeId).toBe(unbudgeted.id)
+    const off = (await t.post<ActualsResult>('/actuals-import/apply', { csv, rules: [], fallbackPayeeId: null })).body
+    expect(off).toMatchObject({ fallbackRows: 0, unmapped: 3, transactionsCreated: 1 })
+  })
+
   it('reports files it cannot read', async () => {
     const { t } = await setup()
     const res = await t.post<{ error: string }>('/actuals-import/preview', { csv: 'not,a,report\n1,2,3' })

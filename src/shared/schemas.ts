@@ -191,5 +191,7 @@ export const actualsApplyRequest = z.object({
       }),
     )
     .max(5000),
+  /** Catch-all payee for unmapped spending; null turns it off, omitted leaves it as is. */
+  fallbackPayeeId: z.number().int().positive().nullable().optional(),
 })
 export type ActualsApplyRequest = z.input<typeof actualsApplyRequest>

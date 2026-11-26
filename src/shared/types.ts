@@ -128,6 +128,8 @@ export type Transaction = {
   accountId: number | null
   amountCents: number
   memo: string | null
+  /** Category in the source it was imported from (e.g. Quicken), if any. */
+  sourceCategory: string | null
 }
 
 export type MonthTrend = {
@@ -248,6 +250,8 @@ export type ActualsPreview = {
   accounts: { label: string; accountId: number | null }[]
   /** Quicken transactions already imported for this date range (would be replaced). */
   previouslyImported: number
+  /** Payee that catches spending in unmapped categories (remembered), or null to skip it. */
+  fallbackPayeeId: number | null
 }
 
 export type ActualsResult = {
@@ -255,7 +259,12 @@ export type ActualsResult = {
   transactionsReplaced: number
   incomeUpdated: number
   ignored: number
+  /** Unmapped rows that were skipped (deposits, or everything when there's no catch-all). */
   unmapped: number
+  /** Unmapped spending sent to the catch-all payee. */
+  fallbackRows: number
+  fallbackCents: number
+  fallbackCategories: string[]
   /** Rows in months that haven't been started, or with no payday to land on. */
   skipped: { line: number; reason: string }[]
 }

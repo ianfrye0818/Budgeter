@@ -43,6 +43,13 @@
       "when": 1795727893206,
       "tag": "0005_quicken_import",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1795730581263,
+      "tag": "0006_source_category",
+      "breakpoints": true
     }
   ]
 }

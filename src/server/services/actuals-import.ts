@@ -18,7 +18,7 @@ import { nameKey } from '@shared/names'
 import { fingerprints, isTransferCategory, parseQuicken, type QuickenRow } from '@shared/quicken'
 import type { ActualsPreview, ActualsResult, ImportRule, ImportTarget } from '@shared/types'
 import type { DB } from '../db'
-import { accounts, importRules, incomeSources, months, paydayIncome, paydays, payees, transactions } from '../db/schema'
+import { accounts, importRules, incomeSources, months, paydayIncome, paydays, payees, settings, transactions } from '../db/schema'
 import { paydayForDate } from './plan'
 
 const SOURCE = 'quicken'
@@ -27,6 +27,28 @@ const INCOME_WINDOW_DAYS = 7
 
 type Tx = Parameters<Parameters<DB['transaction']>[0]>[0]
 type Conn = DB | Tx
+
+/** Settings key for the catch-all payee that unmapped spending goes to. */
+const FALLBACK_KEY = 'quicken.fallbackPayeeId'
+
+/** The remembered catch-all payee, if it still exists. */
+export function getFallbackPayeeId(db: Conn): number | null {
+  const value = db.select().from(settings).where(eq(settings.key, FALLBACK_KEY)).get()?.value
+  const id = value ? Number(value) : null
+  if (!id) return null
+  return db.select({ id: payees.id }).from(payees).where(eq(payees.id, id)).get() ? id : null
+}
+
+function setFallbackPayeeId(db: Conn, id: number | null) {
+  if (id === null) {
+    db.delete(settings).where(eq(settings.key, FALLBACK_KEY)).run()
+  } else {
+    db.insert(settings)
+      .values({ key: FALLBACK_KEY, value: String(id) })
+      .onConflictDoUpdate({ target: settings.key, set: { value: String(id) } })
+      .run()
+  }
+}
 
 function savedRules(db: Conn) {
   const rows = db.select().from(importRules).where(eq(importRules.source, SOURCE)).all()
@@ -151,6 +173,7 @@ export function previewActuals(db: DB, csv: string): ActualsPreview | { error: s
     payees: payeeList.sort((a, b) => a.label.localeCompare(b.label)),
     accounts: accountLabels.map((label) => ({ label, accountId: accountByKey.get(nameKey(label)) ?? null })),
     previouslyImported,
+    fallbackPayeeId: getFallbackPayeeId(db),
   }
 }
 
@@ -164,7 +187,13 @@ function nearestPayday(db: Conn, date: ISODate) {
   return candidates.sort((a, b) => Math.abs(daysBetween(date, a.date)) - Math.abs(daysBetween(date, b.date)))[0]?.id ?? null
 }
 
-export function applyActuals(db: DB, csv: string, newRules: ImportRule[]): ActualsResult | { error: string } {
+export function applyActuals(
+  db: DB,
+  csv: string,
+  newRules: ImportRule[],
+  /** Catch-all payee for unmapped spending: a payee id, null to turn it off, undefined to keep the saved one. */
+  fallback?: number | null,
+): ActualsResult | { error: string } {
   const parsed = parseQuicken(csv)
   if (parsed.error) return { error: parsed.error }
   const rows = parsed.rows
@@ -175,8 +204,12 @@ export function applyActuals(db: DB, csv: string, newRules: ImportRule[]): Actua
     incomeUpdated: 0,
     ignored: 0,
     unmapped: 0,
+    fallbackRows: 0,
+    fallbackCents: 0,
+    fallbackCategories: [],
     skipped: [...parsed.skipped],
   }
+  const fallbackCategories = new Set<string>()
 
   db.transaction((tx) => {
     // 1. Remember the rules ('clear' forgets one).
@@ -195,6 +228,8 @@ export function applyActuals(db: DB, csv: string, newRules: ImportRule[]): Actua
         })
         .run()
     }
+    if (fallback !== undefined) setFallbackPayeeId(tx, fallback)
+    const fallbackPayeeId = getFallbackPayeeId(tx)
     const rules = savedRules(tx)
     const validPayees = new Set(tx.select({ id: payees.id }).from(payees).all().map((p) => p.id))
     const validSources = new Set(tx.select({ id: incomeSources.id }).from(incomeSources).all().map((s) => s.id))
@@ -221,7 +256,11 @@ export function applyActuals(db: DB, csv: string, newRules: ImportRule[]): Actua
     // 3. Each row -> transaction, pay received, or nothing.
     const income = new Map<string, { paydayId: number; sourceId: number; cents: number }>()
     rows.forEach((r, i) => {
-      const target = rules.payee.get(nameKey(r.payee)) ?? rules.category.get(nameKey(r.category) || '(none)')
+      let target = rules.payee.get(nameKey(r.payee)) ?? rules.category.get(nameKey(r.category) || '(none)')
+      // Unmapped spending goes to the catch-all, so totals still match Quicken.
+      // Unmapped deposits don't: money coming in should be mapped on purpose.
+      const viaFallback = !target && fallbackPayeeId !== null && r.amountCents < 0
+      if (viaFallback) target = { target: 'payee', targetId: fallbackPayeeId }
       if (!target) {
         result.unmapped++
         return
@@ -259,9 +298,15 @@ export function applyActuals(db: DB, csv: string, newRules: ImportRule[]): Actua
           memo: [r.payee, r.memo].filter(Boolean).join(' · ') || null,
           source: SOURCE,
           externalId: ids[i],
+          sourceCategory: r.category || null,
         })
         .run()
       result.transactionsCreated++
+      if (viaFallback) {
+        result.fallbackRows++
+        result.fallbackCents -= r.amountCents
+        fallbackCategories.add(r.category || '(no category)')
+      }
     })
 
     // 4. Pay received = the total of that paycheck's deposits for the payday.
@@ -273,6 +318,7 @@ export function applyActuals(db: DB, csv: string, newRules: ImportRule[]): Actua
       result.incomeUpdated++
     }
   })
+  result.fallbackCategories = [...fallbackCategories].sort()
 
   return result
 }

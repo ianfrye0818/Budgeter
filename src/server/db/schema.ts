@@ -195,6 +195,8 @@ export const transactions = sqliteTable(
     source: text('source'),
     /** The source's identity for the row, so re-imports don't duplicate it. */
     externalId: text('external_id'),
+    /** The source's category for the row (e.g. Quicken "Shopping:Clothing"), for review. */
+    sourceCategory: text('source_category'),
     createdAt: createdAt(),
   },
   (t) => [

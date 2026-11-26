@@ -20,8 +20,8 @@ export function actualsImportRoutes(db: DB) {
 
   // Save the mapping rules and import.
   r.post('/apply', async (c) => {
-    const { csv, rules } = await body(c, actualsApplyRequest)
-    const result = applyActuals(db, csv, rules)
+    const { csv, rules, fallbackPayeeId } = await body(c, actualsApplyRequest)
+    const result = applyActuals(db, csv, rules, fallbackPayeeId)
     return 'error' in result ? badRequest(result.error) : c.json(result)
   })
 
