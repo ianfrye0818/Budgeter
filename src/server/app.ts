@@ -13,6 +13,8 @@ import { ZodError } from 'zod'
 
 import type { DB } from './db'
 import { accountRoutes } from './routes/accounts'
+import { categoryRoutes } from './routes/categories'
+import { payeeRoutes } from './routes/payees'
 
 export function createApp(db: DB) {
   const api = new Hono()
@@ -20,6 +22,8 @@ export function createApp(db: DB) {
   api.get('/health', (c) => c.json({ ok: true }))
 
   api.route('/accounts', accountRoutes(db))
+  api.route('/categories', categoryRoutes(db))
+  api.route('/payees', payeeRoutes(db))
 
   const app = new Hono()
   app.route('/api', api)

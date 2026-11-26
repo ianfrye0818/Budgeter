@@ -6,7 +6,7 @@ import { api } from '@/lib/api'
  * Standard list/create/update/delete/reorder hooks for a REST resource.
  * `alsoInvalidate` lists other queries that show this data (e.g. the plan).
  */
-export function createCrudHooks<T extends { id: number }, Create, Update>(
+export function createCrudHooks<T extends { id: number; sortOrder?: number; name?: string }, Create, Update>(
   key: QueryKey,
   path: string,
   alsoInvalidate: QueryKey[] = [['plan'], ['results'], ['funds'], ['debts']],
@@ -49,8 +49,12 @@ export function createCrudHooks<T extends { id: number }, Create, Update>(
         onMutate: (ids) => {
           const prev = qc.getQueryData<T[]>(key)
           if (prev) {
+            // Same rule as the server: listed ids get sortOrder 0..n, others keep theirs.
             const rank = new Map(ids.map((id, i) => [id, i]))
-            qc.setQueryData<T[]>(key, [...prev].sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0)))
+            const next = prev
+              .map((item) => (rank.has(item.id) ? { ...item, sortOrder: rank.get(item.id) } : item))
+              .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || (a.name ?? '').localeCompare(b.name ?? ''))
+            qc.setQueryData<T[]>(key, next)
           }
           return { prev }
         },
