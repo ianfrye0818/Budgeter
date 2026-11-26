@@ -4,6 +4,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { PageHeader } from '@/components/page-header'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { useFunds } from '@/features/funds/api'
 import { PayeeDialog } from '@/features/payees/payee-dialog'
 import { currentMonth, YEAR_MONTH_RE, type YearMonth } from '@shared/dates'
 import { summarizeActuals, summarizePlan } from '@shared/planning'
@@ -84,6 +85,8 @@ function PlanBody({ plan, mode }: { plan: MonthPlan; mode: GridMode }) {
   const [splitting, setSplitting] = useState<Payee>()
   const [editing, setEditing] = useState<Payee>()
   const [cell, setCell] = useState<CellRef>()
+  const { data: funds } = useFunds()
+  const fundBalances = useMemo(() => new Map(funds?.map((f) => [f.payeeId, f.balanceCents])), [funds])
 
   return (
     <>
@@ -95,6 +98,7 @@ function PlanBody({ plan, mode }: { plan: MonthPlan; mode: GridMode }) {
       <PlanGrid
         plan={plan}
         mode={mode}
+        fundBalances={fundBalances}
         onCellDetails={setCell}
         renderPaydayActions={(id) => {
           const payday = plan.paydays.find((p) => p.id === id)

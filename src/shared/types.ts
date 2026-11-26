@@ -126,3 +126,17 @@ export type MonthTrend = {
   /** True once any actual (spending or income) has been entered. */
   hasActuals: boolean
 }
+
+export type Fund = {
+  payeeId: number
+  name: string
+  categoryId: number
+  archived: boolean
+  openingCents: number
+  openingDate: ISODate | null
+  contributedCents: number
+  spentCents: number
+  balanceCents: number
+  projectedCents: number
+  months: { month: YearMonth; contributedCents: number; spentCents: number; endBalanceCents: number }[]
+}

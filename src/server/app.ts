@@ -14,6 +14,7 @@ import { ZodError } from 'zod'
 import type { DB } from './db'
 import { accountRoutes } from './routes/accounts'
 import { categoryRoutes } from './routes/categories'
+import { fundRoutes } from './routes/funds'
 import { incomeSourceRoutes } from './routes/income-sources'
 import { monthRoutes } from './routes/months'
 import { paydayRoutes } from './routes/paydays'
@@ -34,6 +35,7 @@ export function createApp(db: DB) {
   api.route('/paydays', paydayRoutes(db))
   api.route('/transactions', transactionRoutes(db))
   api.route('/trends', trendRoutes(db))
+  api.route('/funds', fundRoutes(db))
 
   const app = new Hono()
   app.route('/api', api)

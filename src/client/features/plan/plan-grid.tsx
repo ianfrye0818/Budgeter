@@ -27,10 +27,12 @@ type Props = {
   renderPaydayActions?: (paydayId: number) => ReactNode
   /** Right-click on a cell: account override, note, transactions. */
   onCellDetails?: (cell: CellRef) => void
+  /** Current balance of each sinking fund, by payee id. */
+  fundBalances?: Map<number, number>
 }
 
 /** Payee rows × payday columns. Each payday column should end at $0 left. */
-export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, onCellDetails }: Props) {
+export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, onCellDetails, fundBalances }: Props) {
   const month = plan.month.id
   const actualMode = mode === 'actual'
   const upsert = useUpsertAllocation(month)
@@ -205,7 +207,15 @@ export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, 
                         <span className={cn('truncate', payee.archived && 'text-muted-foreground line-through')}>
                           {payee.name}
                         </span>
-                        {payee.isFund && <PiggyBank className="size-3.5 shrink-0 text-muted-foreground" aria-label="Sinking fund" />}
+                        {payee.isFund && (
+                          <span
+                            className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums"
+                            title="Sinking fund balance today"
+                          >
+                            <PiggyBank className="size-3.5" aria-label="Sinking fund" />
+                            {fundBalances?.has(payee.id) && formatCents(fundBalances.get(payee.id)!, { whole: true })}
+                          </span>
+                        )}
                         <span className="ml-auto">{renderPayeeActions?.(payee)}</span>
                       </div>
                     </th>
