@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router'
 
 import { AccountsPage } from '@/features/accounts/accounts-page'
+import { DashboardPage } from '@/features/dashboard/dashboard-page'
 import { IncomePage } from '@/features/income/income-page'
 import { PayeesPage } from '@/features/payees/payees-page'
 import { PlanPage } from '@/features/plan/plan-page'
@@ -14,7 +15,7 @@ export const router = createBrowserRouter([
     path: '/',
     element: <RootLayout />,
     children: [
-      { index: true, element: <Placeholder title="Dashboard" description="This month at a glance." /> },
+      { index: true, element: <DashboardPage /> },
       { path: 'budget/:month?', element: <PlanPage /> },
       { path: 'transactions/:month?', element: <TransactionsPage /> },
       { path: 'results/:month?', element: <ResultsPage /> },

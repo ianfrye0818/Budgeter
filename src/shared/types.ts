@@ -114,3 +114,15 @@ export type Transaction = {
   amountCents: number
   memo: string | null
 }
+
+export type MonthTrend = {
+  month: YearMonth
+  expectedIncomeCents: number
+  receivedCents: number
+  plannedCents: number
+  spentCents: number
+  /** Pay received minus spent. */
+  netCents: number
+  /** True once any actual (spending or income) has been entered. */
+  hasActuals: boolean
+}
