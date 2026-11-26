@@ -1,20 +1,21 @@
 import { useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { PageHeader } from '@/components/page-header'
 import { Skeleton } from '@/components/ui/skeleton'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { PayeeDialog } from '@/features/payees/payee-dialog'
 import { currentMonth, YEAR_MONTH_RE, type YearMonth } from '@shared/dates'
-import { summarizePlan } from '@shared/planning'
+import { summarizeActuals, summarizePlan } from '@shared/planning'
 import type { MonthPlan, Payee } from '@shared/types'
 
 import { AccountsSheet } from './accounts-sheet'
 import { usePlan } from './api'
 import { CellDetailsDialog, type CellRef } from './cell-details-dialog'
 import { MonthSwitcher } from './month-switcher'
-import { PlanGrid } from './plan-grid'
+import { PlanGrid, type GridMode } from './plan-grid'
 import { MonthActionsMenu, PayeeRowMenu, PaydayMenu } from './plan-menus'
-import { PlanSummaryTiles } from './plan-summary'
+import { ActualSummaryTiles, PlanSummaryTiles } from './plan-summary'
 import { SplitDialog } from './split-dialog'
 import { StartMonth } from './start-month'
 
@@ -25,6 +26,10 @@ export function PlanPage() {
   const month: YearMonth = params.month && YEAR_MONTH_RE.test(params.month) ? params.month : currentMonth()
   const { data: plan, isLoading } = usePlan(month)
   const [accountsOpen, setAccountsOpen] = useState(false)
+  const [search, setSearch] = useSearchParams()
+  const mode: GridMode = search.get('view') === 'actual' ? 'actual' : 'plan'
+  const setMode = (next: GridMode) =>
+    setSearch(next === 'actual' ? { view: 'actual' } : {}, { replace: true })
 
   return (
     <div className="space-y-5">
@@ -34,7 +39,7 @@ export function PlanPage() {
         actions={
           <>
             {plan && <MonthActionsMenu plan={plan} onShowAccounts={() => setAccountsOpen(true)} />}
-            <MonthSwitcher month={month} onChange={(ym) => navigate(`/budget/${ym}`)} />
+            <MonthSwitcher month={month} onChange={(ym) => navigate({ pathname: `/budget/${ym}`, search: search.toString() })} />
           </>
         }
       />
@@ -49,7 +54,21 @@ export function PlanPage() {
         </div>
       ) : plan ? (
         <>
-          <PlanBody plan={plan} />
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            value={mode}
+            onValueChange={(v) => v && setMode(v as GridMode)}
+            aria-label="View"
+          >
+            <ToggleGroupItem value="plan" className="px-4">
+              Plan
+            </ToggleGroupItem>
+            <ToggleGroupItem value="actual" className="px-4">
+              Actual
+            </ToggleGroupItem>
+          </ToggleGroup>
+          <PlanBody plan={plan} mode={mode} />
           <AccountsSheet plan={plan} open={accountsOpen} onOpenChange={setAccountsOpen} />
         </>
       ) : (
@@ -59,17 +78,23 @@ export function PlanPage() {
   )
 }
 
-function PlanBody({ plan }: { plan: MonthPlan }) {
+function PlanBody({ plan, mode }: { plan: MonthPlan; mode: GridMode }) {
   const summary = useMemo(() => summarizePlan(plan), [plan])
+  const actuals = useMemo(() => summarizeActuals(plan), [plan])
   const [splitting, setSplitting] = useState<Payee>()
   const [editing, setEditing] = useState<Payee>()
   const [cell, setCell] = useState<CellRef>()
 
   return (
     <>
-      <PlanSummaryTiles summary={summary} paydayCount={plan.paydays.length} />
+      {mode === 'actual' ? (
+        <ActualSummaryTiles actuals={actuals} />
+      ) : (
+        <PlanSummaryTiles summary={summary} paydayCount={plan.paydays.length} />
+      )}
       <PlanGrid
         plan={plan}
+        mode={mode}
         onCellDetails={setCell}
         renderPaydayActions={(id) => {
           const payday = plan.paydays.find((p) => p.id === id)
@@ -85,8 +110,17 @@ function PlanBody({ plan }: { plan: MonthPlan }) {
         )}
       />
       <p className="text-xs text-muted-foreground">
-        Tip: type math like <kbd className="rounded border px-1">700+420</kbd>, press Enter to move down, and
-        right-click a cell to pay it from a different account or add a note.
+        {mode === 'actual' ? (
+          <>
+            Type what you actually spent. The faded number is the plan. Right-click a cell to log individual
+            transactions; cells with transactions show their total.
+          </>
+        ) : (
+          <>
+            Tip: type math like <kbd className="rounded border px-1">700+420</kbd>, press Enter to move down, and
+            right-click a cell to pay it from a different account or add a note.
+          </>
+        )}
       </p>
       <SplitDialog plan={plan} payee={splitting} onOpenChange={(o) => !o && setSplitting(undefined)} />
       <CellDetailsDialog plan={plan} cell={cell} onOpenChange={(o) => !o && setCell(undefined)} />

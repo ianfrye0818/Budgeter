@@ -15,6 +15,7 @@ type Props = {
   /** What an emptied cell means: 0 for planned amounts, null for "not entered". */
   emptyValue?: 0 | null
   readOnly?: boolean
+  placeholder?: string
   title?: string
   ariaLabel: string
   className?: string
@@ -33,6 +34,7 @@ export function GridCell({
   onCommit,
   emptyValue = 0,
   readOnly,
+  placeholder,
   title,
   ariaLabel,
   className,
@@ -62,7 +64,7 @@ export function GridCell({
       toast.error(`Couldn't read "${text}" as an amount`)
       return
     }
-    if ((next ?? null) !== (value ?? emptyValue)) onCommit(next)
+    if (next !== (value ?? emptyValue)) onCommit(next)
   }
 
   function move(delta: number) {
@@ -90,6 +92,7 @@ export function GridCell({
       aria-label={ariaLabel}
       title={title}
       readOnly={readOnly}
+      placeholder={placeholder}
       inputMode="decimal"
       autoComplete="off"
       spellCheck={false}

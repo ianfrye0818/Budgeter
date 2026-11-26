@@ -7,6 +7,7 @@ import {
   fundingPaydays,
   plannedByAccount,
   splitAcross,
+  summarizeActuals,
   summarizePlan,
 } from './planning'
 import type { Payee, PlanAllocation, PlanPayday } from './types'
@@ -165,5 +166,36 @@ describe('plannedByAccount', () => {
     ])
     expect(groups[1].byPayday.get(2)).toBe(30000)
     expect(groups[0].payees).toEqual([{ payeeId: RENT, totalCents: 70000 }])
+  })
+})
+
+describe('summarizeActuals', () => {
+  it('compares actuals to plan only where actuals exist', () => {
+    const payees = [payee(RENT, { categoryId: 7 }), payee(GROCERIES, { categoryId: 8 })]
+    const allocations = [
+      alloc(1, RENT, 70000, { actualCents: 70000 }),
+      alloc(1, GROCERIES, 30000, { actualCents: 10000, txnCents: 34210, txnCount: 3 }), // transactions win
+      alloc(2, GROCERIES, 30000), // no actual yet
+      alloc(3, GROCERIES, 0, { actualCents: 1500 }), // unplanned spending
+    ]
+    const s = summarizeActuals({ paydays: nov, allocations, payees })
+    expect(s.paydays.get(1)).toEqual({
+      receivedCents: null,
+      spentCents: 104210,
+      plannedForEnteredCents: 100000,
+      varianceCents: -4210,
+      enteredCount: 2,
+    })
+    expect(s.paydays.get(2)).toMatchObject({ receivedCents: 90000, spentCents: 0, enteredCount: 0 })
+    expect(s.payeeActual.get(GROCERIES)).toBe(35710)
+    expect(s.categoryActual.get(7)).toBe(70000)
+    expect(s.month).toEqual({
+      expectedIncomeCents: 680000,
+      receivedCents: 90000,
+      spentCents: 105710,
+      plannedCents: 130000,
+      varianceCents: -5710,
+      netCents: 90000 - 105710,
+    })
   })
 })

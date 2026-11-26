@@ -201,3 +201,85 @@ export function plannedByAccount(plan: Pick<MonthPlan, 'allocations' | 'payees'>
     }))
     .sort((x, y) => (x.accountId === null ? 1 : y.accountId === null ? -1 : y.totalCents - x.totalCents))
 }
+
+export type PaydayActuals = {
+  /** Sum of actual income entered; null if none entered yet. */
+  receivedCents: number | null
+  spentCents: number
+  /** Planned amount of only the cells that have an actual. */
+  plannedForEnteredCents: number
+  /** plannedForEntered - spent: positive = under plan so far, negative = over. */
+  varianceCents: number
+  enteredCount: number
+}
+
+export type ActualsSummary = {
+  paydays: Map<number, PaydayActuals>
+  /** Actual per payee for the month (only payees with at least one actual). */
+  payeeActual: Map<number, number>
+  categoryActual: Map<number, number>
+  month: {
+    expectedIncomeCents: number
+    receivedCents: number
+    spentCents: number
+    plannedCents: number
+    varianceCents: number
+    /** Income received minus spent. */
+    netCents: number
+  }
+}
+
+/** Plan vs actual for a month. Cells without an actual don't count toward variance. */
+export function summarizeActuals(plan: Pick<MonthPlan, 'paydays' | 'allocations' | 'payees'>): ActualsSummary {
+  const paydays = new Map<number, PaydayActuals>()
+  let expectedIncomeCents = 0
+  for (const p of plan.paydays) {
+    const entered = p.income.filter((i) => i.actualCents !== null)
+    expectedIncomeCents += sumCents(p.income.map((i) => i.expectedCents))
+    paydays.set(p.id, {
+      receivedCents: entered.length ? sumCents(entered.map((i) => i.actualCents)) : null,
+      spentCents: 0,
+      plannedForEnteredCents: 0,
+      varianceCents: 0,
+      enteredCount: 0,
+    })
+  }
+
+  const categoryOf = new Map(plan.payees.map((p) => [p.id, p.categoryId]))
+  const payeeActual = new Map<number, number>()
+  const categoryActual = new Map<number, number>()
+  let plannedCents = 0
+
+  for (const a of plan.allocations) {
+    plannedCents += a.plannedCents
+    const actual = allocationActual(a)
+    if (actual === null) continue
+    const day = paydays.get(a.paydayId)
+    if (day) {
+      day.spentCents += actual
+      day.plannedForEnteredCents += a.plannedCents
+      day.varianceCents = day.plannedForEnteredCents - day.spentCents
+      day.enteredCount++
+    }
+    payeeActual.set(a.payeeId, (payeeActual.get(a.payeeId) ?? 0) + actual)
+    const cat = categoryOf.get(a.payeeId)
+    if (cat !== undefined) categoryActual.set(cat, (categoryActual.get(cat) ?? 0) + actual)
+  }
+
+  const days = [...paydays.values()]
+  const receivedCents = sumCents(days.map((d) => d.receivedCents))
+  const spentCents = sumCents(days.map((d) => d.spentCents))
+  return {
+    paydays,
+    payeeActual,
+    categoryActual,
+    month: {
+      expectedIncomeCents,
+      receivedCents,
+      spentCents,
+      plannedCents,
+      varianceCents: sumCents(days.map((d) => d.varianceCents)),
+      netCents: receivedCents - spentCents,
+    },
+  }
+}

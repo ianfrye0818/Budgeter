@@ -1,43 +1,53 @@
-import { PiggyBank } from 'lucide-react'
+import { PiggyBank, Receipt } from 'lucide-react'
 import { Fragment, useMemo, type ReactNode } from 'react'
 
 import { GridCell } from '@/components/grid-cell'
+import { plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { formatDate, todayISO } from '@shared/dates'
 import { formatCents, formatPlain } from '@shared/money'
-import { allocKey, summarizePlan } from '@shared/planning'
+import { allocationActual, allocKey, summarizeActuals, summarizePlan } from '@shared/planning'
 import type { MonthPlan, Payee, PlanAllocation } from '@shared/types'
 
 import { useUpsertAllocation } from './api'
 import { AssignRestPopover } from './assign-rest-popover'
 import type { CellRef } from './cell-details-dialog'
 import { IncomePopover } from './income-popover'
-import { LeftBadge } from './left-badge'
+import { LeftBadge, VarianceBadge } from './left-badge'
 
-const GRID = 'plan'
+export type GridMode = 'plan' | 'actual'
 
 type Props = {
   plan: MonthPlan
+  /** 'plan' edits planned amounts; 'actual' edits what really happened. */
+  mode: GridMode
   /** Extra content for each payee's name cell (row actions). */
   renderPayeeActions?: (payee: Payee) => ReactNode
   /** Extra content in each payday's header (payday actions). */
   renderPaydayActions?: (paydayId: number) => ReactNode
-  /** Right-click on a cell: account override and note. */
+  /** Right-click on a cell: account override, note, transactions. */
   onCellDetails?: (cell: CellRef) => void
 }
 
 /** Payee rows × payday columns. Each payday column should end at $0 left. */
-export function PlanGrid({ plan, renderPayeeActions, renderPaydayActions, onCellDetails }: Props) {
+export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, onCellDetails }: Props) {
   const month = plan.month.id
+  const actualMode = mode === 'actual'
   const upsert = useUpsertAllocation(month)
   const summary = useMemo(() => summarizePlan(plan), [plan])
+  const actuals = useMemo(() => summarizeActuals(plan), [plan])
 
   const byKey = useMemo(() => {
     const m = new Map<string, PlanAllocation>()
     for (const a of plan.allocations) m.set(allocKey(a.paydayId, a.payeeId), a)
     return m
   }, [plan.allocations])
-  const plannedAt = (paydayId: number, payeeId: number) => byKey.get(allocKey(paydayId, payeeId))?.plannedCents ?? 0
+  const at = (paydayId: number, payeeId: number) => byKey.get(allocKey(paydayId, payeeId))
+  /** The number shown in a cell for the current mode. */
+  const shownAt = (paydayId: number, payeeId: number) => {
+    const a = at(paydayId, payeeId)
+    return actualMode ? (a ? allocationActual(a) : null) : (a?.plannedCents ?? 0)
+  }
 
   // Categories in order, each with its payees; empty categories are hidden.
   const groups = useMemo(
@@ -55,6 +65,7 @@ export function PlanGrid({ plan, renderPayeeActions, renderPaydayActions, onCell
   const currentPaydayId = [...plan.paydays].reverse().find((p) => p.date <= today && today.slice(0, 7) === month)?.id
 
   const colClass = (paydayId: number) => cn(paydayId === currentPaydayId && 'bg-primary/[0.03] dark:bg-primary/[0.05]')
+  const grid = `plan-${mode}`
 
   return (
     <div className="max-h-[calc(100svh-15rem)] min-h-64 overflow-auto rounded-xl border bg-card">
@@ -75,32 +86,57 @@ export function PlanGrid({ plan, renderPayeeActions, renderPaydayActions, onCell
             ))}
             <th className="min-w-32 border-b border-l px-4 py-2.5 text-right font-medium">Month</th>
           </tr>
+
           <tr>
             <th className="sticky left-0 z-30 border-b bg-card px-4 py-2 text-left font-normal text-muted-foreground">
-              Income
-            </th>
-            {plan.paydays.map((p) => (
-              <td key={p.id} className={cn('border-b px-2 py-1 text-right', colClass(p.id))}>
-                <IncomePopover month={month} payday={p} sources={plan.incomeSources}>
-                  <button
-                    type="button"
-                    className="h-8 w-full rounded-md px-2 text-right font-semibold tabular-nums hover:bg-muted/60"
-                    aria-label={`Edit income for ${formatDate(p.date)}`}
-                  >
-                    {formatCents(summary.paydays.get(p.id)?.incomeCents ?? 0)}
-                  </button>
-                </IncomePopover>
-              </td>
-            ))}
-            <td className="border-b border-l px-4 py-1 text-right font-semibold tabular-nums">
-              {formatCents(summary.month.incomeCents)}
-            </td>
-          </tr>
-          <tr>
-            <th className="sticky left-0 z-30 border-b-2 bg-card px-4 py-2 text-left font-normal text-muted-foreground">
-              Left to assign
+              {actualMode ? 'Pay received' : 'Income'}
             </th>
             {plan.paydays.map((p) => {
+              const expected = summary.paydays.get(p.id)?.incomeCents ?? 0
+              const received = actuals.paydays.get(p.id)?.receivedCents ?? null
+              return (
+                <td key={p.id} className={cn('border-b px-2 py-1 text-right', colClass(p.id))}>
+                  <IncomePopover
+                    month={month}
+                    payday={p}
+                    sources={plan.incomeSources}
+                    field={actualMode ? 'actual' : 'expected'}
+                  >
+                    <button
+                      type="button"
+                      className="h-8 w-full rounded-md px-2 text-right font-semibold tabular-nums hover:bg-muted/60"
+                      aria-label={`Edit ${actualMode ? 'pay received' : 'income'} for ${formatDate(p.date)}`}
+                    >
+                      {!actualMode ? (
+                        formatCents(expected)
+                      ) : received === null ? (
+                        <span className="font-normal text-muted-foreground">{formatCents(expected)} exp.</span>
+                      ) : (
+                        <span className={cn(received < expected && 'text-warning')}>{formatCents(received)}</span>
+                      )}
+                    </button>
+                  </IncomePopover>
+                </td>
+              )
+            })}
+            <td className="border-b border-l px-4 py-1 text-right font-semibold tabular-nums">
+              {formatCents(actualMode ? actuals.month.receivedCents : summary.month.incomeCents)}
+            </td>
+          </tr>
+
+          <tr>
+            <th className="sticky left-0 z-30 border-b-2 bg-card px-4 py-2 text-left font-normal text-muted-foreground">
+              {actualMode ? 'vs. plan' : 'Left to assign'}
+            </th>
+            {plan.paydays.map((p) => {
+              if (actualMode) {
+                const a = actuals.paydays.get(p.id)
+                return (
+                  <td key={p.id} className={cn('border-b-2 px-2 py-2 text-right', colClass(p.id))}>
+                    <VarianceBadge cents={a?.varianceCents ?? 0} entered={!!a?.enteredCount} />
+                  </td>
+                )
+              }
               const left = summary.paydays.get(p.id)?.leftCents ?? 0
               return (
                 <td key={p.id} className={cn('border-b-2 px-2 py-2 text-right', colClass(p.id))}>
@@ -117,7 +153,14 @@ export function PlanGrid({ plan, renderPayeeActions, renderPaydayActions, onCell
               )
             })}
             <td className="border-b-2 border-l px-4 py-2 text-right">
-              <LeftBadge cents={summary.month.leftCents} />
+              {actualMode ? (
+                <VarianceBadge
+                  cents={actuals.month.varianceCents}
+                  entered={[...actuals.paydays.values()].some((d) => d.enteredCount > 0)}
+                />
+              ) : (
+                <LeftBadge cents={summary.month.leftCents} />
+              )}
             </td>
           </tr>
         </thead>
@@ -133,7 +176,7 @@ export function PlanGrid({ plan, renderPayeeActions, renderPaydayActions, onCell
                   {category.name}
                 </th>
                 {plan.paydays.map((p) => {
-                  const sub = payees.reduce((s, payee) => s + plannedAt(p.id, payee.id), 0)
+                  const sub = payees.reduce((s, payee) => s + (shownAt(p.id, payee.id) ?? 0), 0)
                   return (
                     <td key={p.id} className="border-b px-4 py-1.5 text-right text-xs text-muted-foreground tabular-nums">
                       {sub ? formatPlain(sub) : ''}
@@ -141,12 +184,17 @@ export function PlanGrid({ plan, renderPayeeActions, renderPaydayActions, onCell
                   )
                 })}
                 <td className="border-b border-l px-4 py-1.5 text-right text-xs font-medium text-muted-foreground tabular-nums">
-                  {formatPlain(summary.categoryPlanned.get(category.id) ?? 0)}
+                  {actualMode
+                    ? actuals.categoryActual.has(category.id)
+                      ? formatPlain(actuals.categoryActual.get(category.id)!)
+                      : '—'
+                    : formatPlain(summary.categoryPlanned.get(category.id) ?? 0)}
                 </td>
               </tr>
               {payees.map((payee) => {
                 const row = rowOf.get(payee.id) ?? 0
-                const total = summary.payeePlanned.get(payee.id) ?? 0
+                const plannedTotal = summary.payeePlanned.get(payee.id) ?? 0
+                const actualTotal = actuals.payeeActual.get(payee.id)
                 return (
                   <tr key={payee.id} className="group/row hover:bg-grid-hover">
                     <th
@@ -162,7 +210,10 @@ export function PlanGrid({ plan, renderPayeeActions, renderPaydayActions, onCell
                       </div>
                     </th>
                     {plan.paydays.map((p, col) => {
-                      const alloc = byKey.get(allocKey(p.id, payee.id))
+                      const alloc = at(p.id, payee.id)
+                      const planned = alloc?.plannedCents ?? 0
+                      const actual = alloc ? allocationActual(alloc) : null
+                      const fromTxns = actualMode && !!alloc?.txnCount
                       const flagged = !!(alloc?.note || alloc?.accountId)
                       return (
                         <td
@@ -174,28 +225,80 @@ export function PlanGrid({ plan, renderPayeeActions, renderPaydayActions, onCell
                             onCellDetails({ paydayId: p.id, payeeId: payee.id })
                           }}
                         >
-                          {flagged && (
+                          {flagged && !actualMode && (
                             <span
                               className="pointer-events-none absolute top-1 right-1 size-1.5 rounded-full bg-primary/70"
                               aria-hidden
                             />
                           )}
-                          <GridCell
-                            grid={GRID}
-                            row={row}
-                            col={col}
-                            value={alloc?.plannedCents ?? 0}
-                            title={alloc?.note ?? undefined}
-                            ariaLabel={`${payee.name} on ${formatDate(p.date)}`}
-                            onCommit={(cents) =>
-                              upsert.mutate({ paydayId: p.id, payeeId: payee.id, plannedCents: cents ?? 0 })
-                            }
-                          />
+                          {fromTxns && (
+                            <Receipt
+                              className="pointer-events-none absolute top-1/2 left-2 size-3 -translate-y-1/2 text-muted-foreground"
+                              aria-hidden
+                            />
+                          )}
+                          {actualMode ? (
+                            <GridCell
+                              grid={grid}
+                              row={row}
+                              col={col}
+                              value={actual}
+                              emptyValue={null}
+                              readOnly={fromTxns}
+                              placeholder={planned ? formatPlain(planned) : undefined}
+                              title={
+                                fromTxns
+                                  ? `${plural(alloc!.txnCount, 'transaction')}. Right-click to see them.`
+                                  : planned
+                                    ? `Planned ${formatCents(planned)}`
+                                    : undefined
+                              }
+                              ariaLabel={`Actual for ${payee.name} on ${formatDate(p.date)}`}
+                              className={cn(
+                                actual !== null && actual > planned && 'text-destructive',
+                                actual !== null && actual < planned && 'text-success',
+                                fromTxns && 'text-foreground',
+                              )}
+                              onCommit={(cents) =>
+                                upsert.mutate({ paydayId: p.id, payeeId: payee.id, actualCents: cents })
+                              }
+                            />
+                          ) : (
+                            <GridCell
+                              grid={grid}
+                              row={row}
+                              col={col}
+                              value={planned}
+                              title={alloc?.note ?? undefined}
+                              ariaLabel={`${payee.name} on ${formatDate(p.date)}`}
+                              onCommit={(cents) =>
+                                upsert.mutate({ paydayId: p.id, payeeId: payee.id, plannedCents: cents ?? 0 })
+                              }
+                            />
+                          )}
                         </td>
                       )
                     })}
-                    <td className="border-b border-l px-4 py-0.5 text-right font-medium tabular-nums">
-                      {total ? formatPlain(total) : <span className="text-muted-foreground/50">—</span>}
+                    <td className="border-b border-l px-4 py-0.5 text-right tabular-nums">
+                      {actualMode ? (
+                        <div className="leading-tight">
+                          <div
+                            className={cn(
+                              'font-medium',
+                              actualTotal !== undefined && actualTotal > plannedTotal && 'text-destructive',
+                            )}
+                          >
+                            {actualTotal !== undefined ? formatPlain(actualTotal) : <span className="text-muted-foreground/50">—</span>}
+                          </div>
+                          {plannedTotal > 0 && (
+                            <div className="text-[11px] text-muted-foreground">of {formatPlain(plannedTotal)}</div>
+                          )}
+                        </div>
+                      ) : plannedTotal ? (
+                        <span className="font-medium">{formatPlain(plannedTotal)}</span>
+                      ) : (
+                        <span className="text-muted-foreground/50">—</span>
+                      )}
                     </td>
                   </tr>
                 )
