@@ -1,9 +1,10 @@
 import { Outlet, useLocation } from 'react-router'
 
-import { AppSidebar, NAV_GROUPS } from '@/components/app-sidebar'
+import { AppSidebar } from '@/components/app-sidebar'
 import { ModeToggle } from '@/components/mode-toggle'
 import { Separator } from '@/components/ui/separator'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
+import { NAV_GROUPS } from '@/lib/nav'
 
 function useSectionTitle() {
   const { pathname } = useLocation()
