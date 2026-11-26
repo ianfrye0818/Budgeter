@@ -117,3 +117,19 @@ export const allocationBatch = z.object({
     .max(2000),
 })
 export type AllocationBatch = z.input<typeof allocationBatch>
+
+// Transactions
+export const transactionCreate = z.object({
+  date: isoDate,
+  payeeId: z.number().int().positive(),
+  /** Positive = spent, negative = refund. */
+  amountCents: cents.refine((v) => v !== 0, 'Amount can’t be zero'),
+  /** Omit to use the payee's default account; null for none. */
+  accountId: z.number().int().positive().nullable().optional(),
+  memo: optionalText.optional(),
+  /** Omit to use the latest payday on or before the date. */
+  paydayId: z.number().int().positive().optional(),
+})
+export const transactionUpdate = transactionCreate.partial()
+export type TransactionCreate = z.input<typeof transactionCreate>
+export type TransactionUpdate = z.input<typeof transactionUpdate>

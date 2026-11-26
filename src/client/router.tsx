@@ -4,6 +4,7 @@ import { AccountsPage } from '@/features/accounts/accounts-page'
 import { IncomePage } from '@/features/income/income-page'
 import { PayeesPage } from '@/features/payees/payees-page'
 import { PlanPage } from '@/features/plan/plan-page'
+import { TransactionsPage } from '@/features/transactions/transactions-page'
 import { Placeholder } from '@/routes/placeholder'
 import { RootLayout } from '@/routes/root-layout'
 
@@ -14,7 +15,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <Placeholder title="Dashboard" description="This month at a glance." /> },
       { path: 'budget/:month?', element: <PlanPage /> },
-      { path: 'transactions', element: <Placeholder title="Transactions" description="What you actually spent." /> },
+      { path: 'transactions/:month?', element: <TransactionsPage /> },
       { path: 'results/:month?', element: <Placeholder title="Results" description="How the month came out, plan vs actual." /> },
       { path: 'funds', element: <Placeholder title="Sinking Funds" description="Money set aside that carries month to month." /> },
       { path: 'debts', element: <Placeholder title="Debt Snowball" description="Pay off debts smallest balance first." /> },

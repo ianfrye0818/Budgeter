@@ -17,6 +17,7 @@ import { categoryRoutes } from './routes/categories'
 import { incomeSourceRoutes } from './routes/income-sources'
 import { monthRoutes } from './routes/months'
 import { paydayRoutes } from './routes/paydays'
+import { transactionRoutes } from './routes/transactions'
 import { payeeRoutes } from './routes/payees'
 
 export function createApp(db: DB) {
@@ -30,6 +31,7 @@ export function createApp(db: DB) {
   api.route('/income-sources', incomeSourceRoutes(db))
   api.route('/months', monthRoutes(db))
   api.route('/paydays', paydayRoutes(db))
+  api.route('/transactions', transactionRoutes(db))
 
   const app = new Hono()
   app.route('/api', api)

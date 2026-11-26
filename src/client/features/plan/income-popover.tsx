@@ -53,6 +53,7 @@ export function IncomePopover({
                   {s.name}
                 </Label>
                 <MoneyInput
+                  commitOnBlur
                   id={`inc-${payday.id}-${s.id}`}
                   className="h-8"
                   value={field === 'actual' ? (row?.actualCents ?? null) : (row?.expectedCents ?? null)}

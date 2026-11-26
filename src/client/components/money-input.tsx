@@ -7,21 +7,32 @@ import { centsToInput, parseMoney } from '@shared/money'
 type Props = Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'type'> & {
   value: number | null
   onChange: (cents: number | null) => void
+  /**
+   * Only call onChange when the field loses focus or Enter is pressed, and
+   * only if the value changed. Use this when onChange saves to the server.
+   * By default onChange fires on every keystroke, so forms always submit
+   * the current value.
+   */
+  commitOnBlur?: boolean
 }
 
-/**
- * Dollar amount field. Accepts "1,234.56" and simple math ("700+420", "1200/2").
- * Calls onChange with cents when the field loses focus or Enter is pressed.
- */
-export function MoneyInput({ value, onChange, className, onBlur, onKeyDown, ...props }: Props) {
+/** Dollar amount field. Accepts "1,234.56" and simple math ("700+420", "1200/2"). */
+export function MoneyInput({ value, onChange, commitOnBlur, className, onBlur, onKeyDown, ...props }: Props) {
   const [draft, setDraft] = useState<string | null>(null)
+  // Last value we reported. If the parent changes `value` to something else
+  // (e.g. a form reset after submit), drop the in-progress text.
+  const [reported, setReported] = useState(value)
+  if (!commitOnBlur && draft !== null && value !== reported) {
+    setDraft(null)
+    setReported(value)
+  }
   const text = draft ?? centsToInput(value)
   const invalid = draft !== null && draft.trim() !== '' && parseMoney(draft) === null
 
   function commit() {
     if (draft === null) return
     const parsed = parseMoney(draft)
-    if (draft.trim() === '' || parsed !== null) onChange(parsed)
+    if ((draft.trim() === '' || parsed !== null) && parsed !== value) onChange(parsed)
     setDraft(null)
   }
 
@@ -37,14 +48,22 @@ export function MoneyInput({ value, onChange, className, onBlur, onKeyDown, ...p
         className={cn('pl-6 tabular-nums', className)}
         aria-invalid={invalid || undefined}
         value={text}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => {
+          setDraft(e.target.value)
+          if (!commitOnBlur) {
+            const parsed = parseMoney(e.target.value)
+            setReported(parsed)
+            onChange(parsed)
+          }
+        }}
         onBlur={(e) => {
-          commit()
+          if (commitOnBlur) commit()
+          else setDraft(null)
           onBlur?.(e)
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') commit()
-          if (e.key === 'Escape') setDraft(null)
+          if (commitOnBlur && e.key === 'Enter') commit()
+          if (e.key === 'Escape' && commitOnBlur) setDraft(null)
           onKeyDown?.(e)
         }}
       />

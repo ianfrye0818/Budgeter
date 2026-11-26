@@ -102,3 +102,15 @@ export type MonthListItem = {
   incomeCents: number
   plannedCents: number
 }
+
+export type Transaction = {
+  id: number
+  date: ISODate
+  paydayId: number
+  /** Date of the payday whose money paid for this. */
+  paydayDate: ISODate
+  payeeId: number
+  accountId: number | null
+  amountCents: number
+  memo: string | null
+}

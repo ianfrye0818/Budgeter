@@ -15,6 +15,7 @@ export function usePlan(ym: YearMonth) {
   return useQuery({
     queryKey: qk.plan(ym),
     queryFn: () => api.get<MonthPlan | null>(`/months/${ym}/plan`),
+    enabled: !!ym,
   })
 }
 
