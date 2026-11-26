@@ -31,7 +31,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { accountHooks } from '@/features/accounts/api'
 import { moveId } from '@/lib/crud'
-import { ordinal } from '@/lib/format'
+import { dueLabel } from '@/lib/format'
 import { formatCents, sumCents } from '@shared/money'
 import { typicalMonthlyCents } from '@shared/planning'
 import type { Category, Payee } from '@shared/types'
@@ -214,7 +214,9 @@ export function PayeesPage() {
                           <div className="text-xs text-muted-foreground">
                             {[
                               payee.defaultAccountId && accountName.get(payee.defaultAccountId),
-                              payee.dueDay && `Due the ${ordinal(payee.dueDay)}`,
+                              dueLabel(payee),
+                              payee.defaultMode === 'yearly' &&
+                                (payee.yearlyPlan === 'save' ? 'saving monthly' : 'paid in full when due'),
                             ]
                               .filter(Boolean)
                               .join(' · ') || ' '}
@@ -225,7 +227,7 @@ export function PayeesPage() {
                             <>
                               {formatCents(payee.defaultAmountCents)}
                               <span className="text-xs text-muted-foreground">
-                                {payee.defaultMode === 'per_payday' ? '/payday' : '/mo'}
+                                {{ per_payday: '/payday', monthly: '/mo', yearly: '/yr' }[payee.defaultMode]}
                               </span>
                             </>
                           ) : (

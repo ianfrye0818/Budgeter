@@ -6,7 +6,7 @@ import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm'
 
 import { monthOf, type YearMonth } from '@shared/dates'
 import { generatePaydays } from '@shared/paydays'
-import { copyPlan, fillFromDefaults, type AllocationWrite } from '@shared/planning'
+import { copyPlan, fillFromDefaults, isYearlyLump, type AllocationWrite } from '@shared/planning'
 import type { MonthListItem, MonthPlan, PlanAllocation } from '@shared/types'
 import type { DB } from '../db'
 import {
@@ -233,17 +233,20 @@ export function copyPreviousMonth(db: Conn, ym: YearMonth, from?: YearMonth) {
     .from(allocations)
     .where(inArray(allocations.paydayId, prevDays.map((d) => d.id)))
     .all()
+  const allPayees = db.select().from(payees).all()
   const writes = copyPlan(
     { paydayIds: prevDays.map((d) => d.id), allocations: prevAllocs },
     curDays.map((d) => d.id),
-    db.select().from(payees).all(),
+    allPayees,
   )
+  // Lump-sum yearly bills aren't copied; plan them only if this is their month.
+  const yearly = fillFromDefaults(allPayees.filter(isYearlyLump), curDays, new Set())
   db.update(allocations)
     .set({ plannedCents: 0 })
     .where(inArray(allocations.paydayId, curDays.map((d) => d.id)))
     .run()
-  writeAllocations(db, writes)
-  return writes.length
+  writeAllocations(db, [...writes, ...yearly])
+  return writes.length + yearly.length
 }
 
 /** Payday in `ym` that a transaction on `date` belongs to: latest payday on/before it, else the first. */

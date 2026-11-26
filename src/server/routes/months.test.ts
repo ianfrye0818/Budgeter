@@ -110,6 +110,26 @@ describe('/api/months', () => {
     expect((await t.put('/paydays/allocations', { writes: [{ paydayId: 999, payeeId: rent.id, plannedCents: 1 }] })).status).toBe(400)
   })
 
+  it('handles yearly bills when filling and copying', async () => {
+    const { t, rent } = await setup()
+    const cat = (await t.get<Category[]>('/categories')).body[0]
+    expect((await t.post('/payees', { categoryId: cat.id, name: 'No month', defaultMode: 'yearly' })).status).toBe(400)
+    const taxes = (
+      await t.post<Payee>('/payees', { categoryId: cat.id, name: 'Car Taxes', defaultMode: 'yearly', defaultAmountCents: 60000, dueMonth: 11, dueDay: 15, yearlyPlan: 'lump' })
+    ).body
+    expect((await t.patch(`/payees/${taxes.id}`, { dueMonth: null })).status).toBe(400)
+
+    const oct = summarizePlan((await t.post<MonthPlan>('/months/2026-10', { fill: 'defaults' })).body)
+    expect(oct.payeePlanned.get(taxes.id)).toBeUndefined()
+    // November copies October, but the car taxes still land in November
+    const nov = summarizePlan((await t.post<MonthPlan>('/months/2026-11', { fill: 'copy' })).body)
+    expect(nov.payeePlanned.get(taxes.id)).toBe(60000)
+    expect(nov.payeePlanned.get(rent.id)).toBe(112000)
+    // ...and December's copy of November doesn't carry them forward
+    const dec = summarizePlan((await t.post<MonthPlan>('/months/2026-12', { fill: 'copy' })).body)
+    expect(dec.payeePlanned.get(taxes.id) ?? 0).toBe(0)
+  })
+
   it('deletes a month with everything in it', async () => {
     const { t } = await setup()
     await t.post('/months/2026-11', { fill: 'defaults' })

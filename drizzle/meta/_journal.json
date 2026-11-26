@@ -15,6 +15,13 @@
       "when": 1795721320488,
       "tag": "0001_payee_default_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795725230207,
+      "tag": "0002_yearly_bills",
+      "breakpoints": true
     }
   ]
 }

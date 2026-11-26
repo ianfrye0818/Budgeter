@@ -16,9 +16,13 @@ export type Account = {
   archived: boolean
 }
 
-export const DEFAULT_MODES = ['monthly', 'per_payday'] as const
-/** 'monthly' = one amount split across paydays; 'per_payday' = same amount every payday. */
+export const DEFAULT_MODES = ['monthly', 'per_payday', 'yearly'] as const
+/** 'monthly' = one amount split across paydays; 'per_payday' = same amount every payday; 'yearly' = an annual bill. */
 export type DefaultMode = (typeof DEFAULT_MODES)[number]
+
+export const YEARLY_PLANS = ['save', 'lump'] as const
+/** Yearly bills: 'save' = 1/12 every month into a fund; 'lump' = the whole amount in the month it's due. */
+export type YearlyPlan = (typeof YEARLY_PLANS)[number]
 
 export type Category = {
   id: number
@@ -35,6 +39,9 @@ export type Payee = {
   defaultAmountCents: number
   defaultMode: DefaultMode
   dueDay: number | null
+  /** Yearly bills only: month it's due, 1-12. */
+  dueMonth: number | null
+  yearlyPlan: YearlyPlan
   isFund: boolean
   fundOpeningCents: number
   fundOpeningDate: ISODate | null

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 
 import { EmptyState } from '@/components/empty-state'
+import { Meter } from '@/components/meter'
 import { PageHeader } from '@/components/page-header'
 import { StatTile } from '@/components/stat-tile'
 import { Button } from '@/components/ui/button'
@@ -12,8 +13,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { payeeHooks } from '@/features/payees/api'
 import { PayeeDialog } from '@/features/payees/payee-dialog'
 import { cn } from '@/lib/utils'
-import { currentMonth, formatDate, formatMonth } from '@shared/dates'
+import { currentMonth, formatDate, formatMonth, todayISO } from '@shared/dates'
 import { formatCents, sumCents } from '@shared/money'
+import { nextYearlyDue } from '@shared/planning'
 import type { Fund, Payee } from '@shared/types'
 
 import { useFunds } from './api'
@@ -64,6 +66,7 @@ export function FundsPage() {
               <FundCard
                 key={fund.payeeId}
                 fund={fund}
+                payee={payees.find((p) => p.id === fund.payeeId)}
                 onEdit={() => setEditing(payees.find((p) => p.id === fund.payeeId))}
               />
             ))}
@@ -75,7 +78,10 @@ export function FundsPage() {
   )
 }
 
-function FundCard({ fund, onEdit }: { fund: Fund; onEdit: () => void }) {
+function FundCard({ fund, payee, onEdit }: { fund: Fund; payee?: Payee; onEdit: () => void }) {
+  // Yearly bills saved up month by month have a target: the bill amount by its due date.
+  const goal = payee?.defaultMode === 'yearly' && payee.defaultAmountCents > 0 ? payee.defaultAmountCents : null
+  const due = payee ? nextYearlyDue(payee, todayISO()) : null
   const thisMonth = fund.months.find((m) => m.month === currentMonth())
   const recent = [...fund.months].reverse().slice(0, 6)
   const negative = fund.balanceCents < 0
@@ -96,6 +102,18 @@ function FundCard({ fund, onEdit }: { fund: Fund; onEdit: () => void }) {
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-3">
+        {goal && (
+          <div className="space-y-1.5">
+            <Meter value={Math.max(0, fund.balanceCents)} max={goal} />
+            <div className="flex justify-between text-xs text-muted-foreground">
+              <span>
+                {fund.balanceCents >= goal ? 'Fully saved' : `${formatCents(Math.max(0, goal - fund.balanceCents))} to go`} of{' '}
+                {formatCents(goal)}
+              </span>
+              {due && <span>due {formatDate(due, { month: 'short', day: 'numeric', year: 'numeric' })}</span>}
+            </div>
+          </div>
+        )}
         {negative && (
           <p className="flex items-center gap-1.5 text-sm text-destructive">
             <CircleAlert className="size-4" /> Spent more than was set aside

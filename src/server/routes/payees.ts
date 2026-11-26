@@ -20,9 +20,15 @@ export function payeeRoutes(db: DB) {
     c.json(db.select().from(payees).orderBy(asc(payees.sortOrder), asc(payees.name)).all()),
   )
 
+  /** A yearly bill has to say which month it's due. */
+  function assertYearly(p: { defaultMode?: string; dueMonth?: number | null }) {
+    if (p.defaultMode === 'yearly' && !p.dueMonth) badRequest('Pick the month this yearly bill is due')
+  }
+
   r.post('/', async (c) => {
     const input = await body(c, payeeCreate)
     assertCategory(input.categoryId)
+    assertYearly(input)
     const sortOrder = input.sortOrder ?? countRows(db, payees)
     const row = db.insert(payees).values({ ...input, sortOrder }).returning().get()
     return c.json(row, 201)
@@ -32,8 +38,10 @@ export function payeeRoutes(db: DB) {
     const id = idParam(c)
     const input = await body(c, payeeUpdate)
     assertCategory(input.categoryId)
-    const row = db.update(payees).set(input).where(eq(payees.id, id)).returning().get()
-    return row ? c.json(row) : notFound('Payee')
+    const existing = db.select().from(payees).where(eq(payees.id, id)).get()
+    if (!existing) notFound('Payee')
+    assertYearly({ ...existing, ...input })
+    return c.json(db.update(payees).set(input).where(eq(payees.id, id)).returning().get())
   })
 
   // Deleting would cascade-delete budget history, so only allow it when there is none.

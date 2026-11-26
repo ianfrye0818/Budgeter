@@ -5,7 +5,7 @@
 import { z } from 'zod'
 
 import { isValidISODate } from './dates'
-import { ACCOUNT_TYPES, DEFAULT_MODES, FREQUENCIES } from './types'
+import { ACCOUNT_TYPES, DEFAULT_MODES, FREQUENCIES, YEARLY_PLANS } from './types'
 
 const name = z.string().trim().min(1, 'Name is required').max(80)
 const cents = z.number().int()
@@ -46,6 +46,8 @@ export const payeeCreate = z.object({
   defaultAmountCents: cents.min(0).optional(),
   defaultMode: z.enum(DEFAULT_MODES).optional(),
   dueDay: z.number().int().min(1).max(31).nullable().optional(),
+  dueMonth: z.number().int().min(1).max(12).nullable().optional(),
+  yearlyPlan: z.enum(YEARLY_PLANS).optional(),
   isFund: z.boolean().optional(),
   fundOpeningCents: cents.optional(),
   fundOpeningDate: isoDate.nullable().optional(),

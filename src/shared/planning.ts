@@ -2,7 +2,7 @@
  * Pure planning math for a month: totals, "left to assign", and the helpers
  * that fill a plan (defaults, copy last month, split a bill).
  */
-import type { ISODate } from './dates'
+import { daysInMonth, type ISODate } from './dates'
 import { splitEvenly, sumCents } from './money'
 import type { MonthPlan, Payee, PlanAllocation } from './types'
 
@@ -94,6 +94,21 @@ export function fillFromDefaults(
     if (payee.archived || payee.defaultAmountCents <= 0 || alreadyPlanned.has(payee.id)) continue
     if (payee.defaultMode === 'per_payday') {
       for (const p of paydays) writes.push({ paydayId: p.id, payeeId: payee.id, plannedCents: payee.defaultAmountCents })
+    } else if (payee.defaultMode === 'yearly') {
+      const month = Number(paydays[0].date.slice(5, 7))
+      if (payee.yearlyPlan === 'save') {
+        // A twelfth of the yearly amount every month, spread over its paydays.
+        const monthly = Math.round(payee.defaultAmountCents / 12)
+        splitEvenly(monthly, paydays.length).forEach((cents, i) =>
+          writes.push({ paydayId: paydays[i].id, payeeId: payee.id, plannedCents: cents }),
+        )
+      } else if (payee.dueMonth === month) {
+        // The whole amount, but only in the month it's due.
+        const targets = fundingPaydays(paydays, payee.dueDay)
+        splitEvenly(payee.defaultAmountCents, targets.length).forEach((cents, i) =>
+          writes.push({ paydayId: targets[i].id, payeeId: payee.id, plannedCents: cents }),
+        )
+      }
     } else {
       const targets = fundingPaydays(paydays, payee.dueDay)
       splitEvenly(payee.defaultAmountCents, targets.length).forEach((cents, i) =>
@@ -111,6 +126,8 @@ export function fillFromDefaults(
  *   per-payday items drop it.
  * - more paydays now: per-payday items repeat (their typical amount, or the
  *   last value), monthly bills get nothing extra.
+ * Yearly bills paid in one lump are never copied (last month's lump belongs
+ * to last month); use fillFromDefaults for those.
  */
 export function copyPlan(
   previous: { paydayIds: number[]; allocations: Pick<PlanAllocation, 'paydayId' | 'payeeId' | 'plannedCents'>[] },
@@ -135,7 +152,7 @@ export function copyPlan(
   const writes: AllocationWrite[] = []
   for (const [payeeId, prev] of byPayee) {
     const payee = payeeById.get(payeeId)
-    if (!payee || payee.archived) continue
+    if (!payee || payee.archived || isYearlyLump(payee)) continue
     const perPayday = payee.defaultMode === 'per_payday'
     const next = new Array<number>(m).fill(0)
     for (let i = 0; i < Math.min(n, m); i++) next[i] = prev[i]
@@ -162,7 +179,25 @@ export function splitAcross(totalCents: number, chosen: number[], allPaydayIds: 
 
 /** Rough monthly cost of a payee: per-payday amounts count ~4.33 times (52 weeks / 12). */
 export function typicalMonthlyCents(p: Pick<Payee, 'defaultAmountCents' | 'defaultMode'>) {
-  return p.defaultMode === 'per_payday' ? Math.round((p.defaultAmountCents * 52) / 12) : p.defaultAmountCents
+  if (p.defaultMode === 'per_payday') return Math.round((p.defaultAmountCents * 52) / 12)
+  if (p.defaultMode === 'yearly') return Math.round(p.defaultAmountCents / 12)
+  return p.defaultAmountCents
+}
+
+export const isYearlyLump = (p: Pick<Payee, 'defaultMode' | 'yearlyPlan'>) =>
+  p.defaultMode === 'yearly' && p.yearlyPlan === 'lump'
+
+/** Next time a yearly bill is due, on or after `from` (day defaults to the 1st, clamped to month length). */
+export function nextYearlyDue(p: Pick<Payee, 'dueMonth' | 'dueDay'>, from: ISODate): ISODate | null {
+  if (!p.dueMonth) return null
+  const year = Number(from.slice(0, 4))
+  for (const y of [year, year + 1]) {
+    const ym = `${y}-${String(p.dueMonth).padStart(2, '0')}`
+    const day = Math.min(p.dueDay ?? 1, daysInMonth(ym))
+    const date = `${ym}-${String(day).padStart(2, '0')}`
+    if (date >= from) return date
+  }
+  return null
 }
 
 export type AccountPlan = {

@@ -58,10 +58,19 @@ export const payees = sqliteTable(
     }),
     /** Typical amount, used by "fill from defaults". Per month or per payday (see defaultMode). */
     defaultAmountCents: integer('default_amount_cents').notNull().default(0),
-    /** 'monthly' = split one amount across paydays (rent); 'per_payday' = same amount every payday (groceries). */
-    defaultMode: text('default_mode', { enum: ['monthly', 'per_payday'] })
+    /**
+     * 'monthly' = split one amount across paydays (rent); 'per_payday' = same
+     * amount every payday (groceries); 'yearly' = an annual amount (car taxes).
+     */
+    defaultMode: text('default_mode', { enum: ['monthly', 'per_payday', 'yearly'] })
       .notNull()
       .default('monthly'),
+    /** Yearly bills: month it's due (1-12). Day comes from dueDay. */
+    dueMonth: integer('due_month'),
+    /** Yearly bills: 'save' = set aside 1/12 each month (a sinking fund); 'lump' = plan it all in the due month. */
+    yearlyPlan: text('yearly_plan', { enum: ['save', 'lump'] })
+      .notNull()
+      .default('save'),
     /** Day of month the bill is due (1-31), used to decide which paydays fund it. */
     dueDay: integer('due_day'),
     /** Sinking fund: planned = contribution, actual = spending from the fund. */

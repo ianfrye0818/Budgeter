@@ -24,13 +24,18 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { accountHooks, groupAccountsByType } from '@/features/accounts/api'
-import type { Category, DefaultMode, Payee } from '@shared/types'
+import { cn } from '@/lib/utils'
+import { formatCents } from '@shared/money'
+import type { Category, DefaultMode, Payee, YearlyPlan } from '@shared/types'
 
 import { categoryHooks, payeeHooks } from './api'
 
 const NONE = 'none'
+
+const MONTH_NAMES = Array.from({ length: 12 }, (_, i) =>
+  new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(Date.UTC(2026, i, 1)),
+)
 
 export function PayeeDialog({
   open,
@@ -83,6 +88,8 @@ function PayeeForm({
   const [amount, setAmount] = useState<number | null>(payee?.defaultAmountCents ?? null)
   const [mode, setMode] = useState<DefaultMode>(payee?.defaultMode ?? 'monthly')
   const [dueDay, setDueDay] = useState(payee?.dueDay ? String(payee.dueDay) : '')
+  const [dueMonth, setDueMonth] = useState(payee?.dueMonth ? String(payee.dueMonth) : '')
+  const [yearlyPlan, setYearlyPlan] = useState<YearlyPlan>(payee?.yearlyPlan ?? 'save')
   const [accountId, setAccountId] = useState(payee?.defaultAccountId ? String(payee.defaultAccountId) : NONE)
   const [isFund, setIsFund] = useState(payee?.isFund ?? false)
   const [opening, setOpening] = useState<number | null>(payee?.fundOpeningCents ?? null)
@@ -92,6 +99,19 @@ function PayeeForm({
   const dueDayNumber = dueDay ? Number(dueDay) : null
   const dueDayInvalid = dueDayNumber !== null && !(Number.isInteger(dueDayNumber) && dueDayNumber >= 1 && dueDayNumber <= 31)
 
+  const yearly = mode === 'yearly'
+
+  function chooseMode(next: DefaultMode) {
+    setMode(next)
+    if (next === 'yearly' && yearlyPlan === 'save') setIsFund(true)
+  }
+
+  function chooseYearlyPlan(plan: YearlyPlan) {
+    setYearlyPlan(plan)
+    // Saving up month by month is exactly what a sinking fund tracks.
+    if (plan === 'save') setIsFund(true)
+  }
+
   function submit(e: FormEvent) {
     e.preventDefault()
     const input = {
@@ -100,6 +120,8 @@ function PayeeForm({
       defaultAmountCents: amount ?? 0,
       defaultMode: mode,
       dueDay: dueDayNumber,
+      dueMonth: yearly ? Number(dueMonth) : null,
+      yearlyPlan,
       defaultAccountId: accountId === NONE ? null : Number(accountId),
       isFund,
       fundOpeningCents: isFund ? (opening ?? 0) : 0,
@@ -180,31 +202,47 @@ function PayeeForm({
         </div>
 
         <div className="grid gap-2">
-          <Label>Amount is</Label>
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            className="w-full"
-            value={mode}
-            onValueChange={(v) => v && setMode(v as DefaultMode)}
-          >
-            <ToggleGroupItem value="monthly" className="flex-1">
-              Per month
-            </ToggleGroupItem>
-            <ToggleGroupItem value="per_payday" className="flex-1">
-              Per payday
-            </ToggleGroupItem>
-          </ToggleGroup>
+          <Label htmlFor="payee-mode">Amount is</Label>
+          <Select value={mode} onValueChange={(v) => chooseMode(v as DefaultMode)}>
+            <SelectTrigger id="payee-mode" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="monthly">Per month</SelectItem>
+              <SelectItem value="per_payday">Per payday</SelectItem>
+              <SelectItem value="yearly">Per year</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
         <p className="-mt-2 text-xs text-muted-foreground sm:col-span-2">
           {mode === 'monthly'
             ? 'Split across the paydays before the due day (like rent or a car payment).'
-            : 'The same amount comes out of every payday (like groceries or gas).'}
+            : mode === 'per_payday'
+              ? 'The same amount comes out of every payday (like groceries or gas).'
+              : 'Paid once a year (like car taxes or an annual subscription).'}
         </p>
 
-        <div className="grid gap-2 sm:col-span-2">
-          <Label htmlFor="payee-due">Due day of month</Label>
+        {yearly && (
+          <div className="grid gap-2">
+            <Label htmlFor="payee-due-month">Due month</Label>
+            <Select value={dueMonth} onValueChange={setDueMonth}>
+              <SelectTrigger id="payee-due-month" className="w-full">
+                <SelectValue placeholder="Choose…" />
+              </SelectTrigger>
+              <SelectContent>
+                {MONTH_NAMES.map((m, i) => (
+                  <SelectItem key={m} value={String(i + 1)}>
+                    {m}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        <div className={yearly ? 'grid gap-2' : 'grid gap-2 sm:col-span-2'}>
+          <Label htmlFor="payee-due">{yearly ? 'Due day' : 'Due day of month'}</Label>
           <Input
             id="payee-due"
             inputMode="numeric"
@@ -214,6 +252,41 @@ function PayeeForm({
             aria-invalid={dueDayInvalid || undefined}
           />
         </div>
+
+        {yearly && (
+          <div className="grid gap-2 sm:col-span-2" role="radiogroup" aria-label="How to budget it">
+            <Label>How to budget it</Label>
+            {(
+              [
+                {
+                  value: 'save',
+                  title: 'Save a bit every month',
+                  description: `${amount ? formatCents(Math.round(amount / 12)) : 'A twelfth'} a month goes into a sinking fund, then the bill is paid from it.`,
+                },
+                {
+                  value: 'lump',
+                  title: 'Pay it all in the month it’s due',
+                  description: 'The whole amount is planned in the due month, split over the paydays before the due day.',
+                },
+              ] as const
+            ).map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                role="radio"
+                aria-checked={yearlyPlan === o.value}
+                onClick={() => chooseYearlyPlan(o.value)}
+                className={cn(
+                  'rounded-lg border p-3 text-left transition-colors hover:bg-muted/50',
+                  yearlyPlan === o.value && 'border-primary bg-muted/50 ring-1 ring-primary',
+                )}
+              >
+                <div className="text-sm font-medium">{o.title}</div>
+                <div className="text-sm text-muted-foreground">{o.description}</div>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="rounded-lg border p-4">
@@ -262,7 +335,7 @@ function PayeeForm({
         </Button>
         <Button
           type="submit"
-          disabled={create.isPending || update.isPending || !name.trim() || !categoryId || dueDayInvalid}
+          disabled={create.isPending || update.isPending || !name.trim() || !categoryId || dueDayInvalid || (yearly && !dueMonth)}
         >
           {payee ? 'Save' : 'Add payee'}
         </Button>
