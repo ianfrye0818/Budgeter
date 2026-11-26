@@ -74,7 +74,7 @@ export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, 
       <table className="w-full border-separate border-spacing-0 text-sm">
         <thead className="sticky top-0 z-20 bg-card">
           <tr>
-            <th className="sticky left-0 z-30 min-w-52 border-b bg-card px-4 py-2.5 text-left font-medium text-muted-foreground">
+            <th className="sticky left-0 z-30 min-w-36 border-b bg-card px-4 py-2.5 text-left font-medium text-muted-foreground sm:min-w-52">
               Payday
             </th>
             {plan.paydays.map((p) => (

@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useEffect } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -13,9 +14,21 @@ export function MonthSwitcher({ month, onChange }: { month: YearMonth; onChange:
   // Always offer the current month, the one shown, and next month alongside existing ones.
   const options = [...new Set([...months.map((m) => m.id), month, today, addMonths(today, 1)])].sort().reverse()
 
+  // [ and ] step through months, unless you're typing in a field.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const t = e.target as HTMLElement
+      if (e.metaKey || e.ctrlKey || e.altKey || t.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
+      if (e.key === '[') onChange(addMonths(month, -1))
+      if (e.key === ']') onChange(addMonths(month, 1))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [month, onChange])
+
   return (
     <div className="flex items-center gap-1">
-      <Button variant="outline" size="icon" aria-label="Previous month" onClick={() => onChange(addMonths(month, -1))}>
+      <Button variant="outline" size="icon" aria-label="Previous month" title="Previous month ( [ )" onClick={() => onChange(addMonths(month, -1))}>
         <ChevronLeft />
       </Button>
       <Select value={month} onValueChange={onChange}>
@@ -31,7 +44,7 @@ export function MonthSwitcher({ month, onChange }: { month: YearMonth; onChange:
           ))}
         </SelectContent>
       </Select>
-      <Button variant="outline" size="icon" aria-label="Next month" onClick={() => onChange(addMonths(month, 1))}>
+      <Button variant="outline" size="icon" aria-label="Next month" title="Next month ( ] )" onClick={() => onChange(addMonths(month, 1))}>
         <ChevronRight />
       </Button>
       {month !== today && (
