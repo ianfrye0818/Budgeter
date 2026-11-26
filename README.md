@@ -11,7 +11,20 @@ It replaces `Monthly Zero Budget.xlsx` and runs entirely on your computer: in th
 - **Results.** Plan vs actual for the month by category, payee, payday and account, plus month-over-month charts on the Dashboard.
 - **Sinking funds.** Christmas, vacation and similar funds carry their balance from month to month.
 - **Debt snowball.** Balances drop as you pay the linked payee. Payoff dates come from smallest balance first, plus any extra you add.
-- **Import.** Bring in the original spreadsheet: payees, accounts, every month tab, and the Debt Snowball tab.
+- **Import.** Bring in the original spreadsheet once: payees, accounts, every month tab, and the Debt Snowball tab.
+- **Quicken actuals.** Each month, export transactions from Quicken as CSV and import them. Map each Quicken category, or a specific Quicken payee, to a budget line, a paycheck, or Ignore. Mappings are remembered. Exporting the same dates again replaces what was imported before.
+
+## Quicken export format
+
+Build a Quicken transaction report with these columns (any order) and export it as CSV:
+
+```
+Date,Account,Payee,Category,Memo,Amount
+11/14/2026,Citi Costco,Costco,Food:Groceries,,-187.42
+11/13/2026,Acme Bank,Jamie Paycheck,Income:Salary,,900.00
+```
+
+Date, Category and Amount are required. Spending is negative and money in is positive. Report titles, subtotals and totals are skipped. Account names are matched to your accounts by name. Deposits count as pay received on the nearest payday within a week.
 
 ## Running it
 

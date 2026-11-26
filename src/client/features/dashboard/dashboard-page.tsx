@@ -66,7 +66,7 @@ function SetupChecklist() {
         <CardTitle className="text-base">Get set up</CardTitle>
         <CardDescription>
           Or bring everything in from your spreadsheet on the{' '}
-          <Link to="/import" className="underline underline-offset-4">
+          <Link to="/import?tab=spreadsheet" className="underline underline-offset-4">
             Import
           </Link>{' '}
           page.
