@@ -12,14 +12,14 @@ import { HTTPException } from 'hono/http-exception'
 import { ZodError } from 'zod'
 
 import type { DB } from './db'
+import { accountRoutes } from './routes/accounts'
 
 export function createApp(db: DB) {
   const api = new Hono()
 
   api.get('/health', (c) => c.json({ ok: true }))
 
-  // Mount route groups here as they're built, e.g. api.route('/accounts', accountRoutes(db))
-  void db
+  api.route('/accounts', accountRoutes(db))
 
   const app = new Hono()
   app.route('/api', api)
@@ -27,7 +27,9 @@ export function createApp(db: DB) {
   // Turn thrown errors into JSON the client can show.
   app.onError((err, c) => {
     if (err instanceof ZodError) {
-      return c.json({ error: 'Invalid request', issues: err.issues }, 400)
+      const first = err.issues[0]
+      const where = first?.path.length ? `${first.path.join('.')}: ` : ''
+      return c.json({ error: `${where}${first?.message ?? 'Invalid request'}`, issues: err.issues }, 400)
     }
     if (err instanceof HTTPException) {
       return c.json({ error: err.message }, err.status)
