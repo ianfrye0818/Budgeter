@@ -140,3 +140,24 @@ export type Fund = {
   projectedCents: number
   months: { month: YearMonth; contributedCents: number; spentCents: number; endBalanceCents: number }[]
 }
+
+export type DebtSnapshot = { id: number; date: ISODate; balanceCents: number }
+
+export type Debt = {
+  id: number
+  name: string
+  minPaymentCents: number
+  aprBps: number | null
+  payeeId: number | null
+  paidOffDate: ISODate | null
+  archived: boolean
+  sortOrder: number
+  snapshots: DebtSnapshot[]
+  /** Latest snapshot minus linked payments since. */
+  balanceCents: number
+  /** Date of the snapshot the balance starts from. */
+  balanceAsOf: ISODate | null
+  paidSinceCents: number
+  /** Earliest snapshot, for progress. */
+  startingBalanceCents: number
+}

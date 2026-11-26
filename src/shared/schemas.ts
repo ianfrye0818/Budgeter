@@ -133,3 +133,27 @@ export const transactionCreate = z.object({
 export const transactionUpdate = transactionCreate.partial()
 export type TransactionCreate = z.input<typeof transactionCreate>
 export type TransactionUpdate = z.input<typeof transactionUpdate>
+
+// Debts
+export const debtCreate = z.object({
+  name,
+  minPaymentCents: cents.min(0).optional(),
+  /** Interest rate in basis points: 24.99% = 2499. */
+  aprBps: z.number().int().min(0).max(10000).nullable().optional(),
+  /** Payments to this payee count against the debt. */
+  payeeId: z.number().int().positive().nullable().optional(),
+  paidOffDate: isoDate.nullable().optional(),
+  archived: z.boolean().optional(),
+  sortOrder: z.number().int().optional(),
+  /** Convenience on create: records the first balance snapshot. */
+  balanceCents: cents.min(0).optional(),
+  balanceDate: isoDate.optional(),
+})
+export const debtUpdate = debtCreate.omit({ balanceCents: true, balanceDate: true }).partial()
+export type DebtCreate = z.input<typeof debtCreate>
+export type DebtUpdate = z.input<typeof debtUpdate>
+
+export const snapshotCreate = z.object({ date: isoDate, balanceCents: cents.min(0) })
+export type SnapshotCreate = z.input<typeof snapshotCreate>
+
+export const settingValue = z.object({ value: z.string().max(10000) })

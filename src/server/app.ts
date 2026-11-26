@@ -14,10 +14,12 @@ import { ZodError } from 'zod'
 import type { DB } from './db'
 import { accountRoutes } from './routes/accounts'
 import { categoryRoutes } from './routes/categories'
+import { debtRoutes } from './routes/debts'
 import { fundRoutes } from './routes/funds'
 import { incomeSourceRoutes } from './routes/income-sources'
 import { monthRoutes } from './routes/months'
 import { paydayRoutes } from './routes/paydays'
+import { settingRoutes } from './routes/settings'
 import { transactionRoutes } from './routes/transactions'
 import { trendRoutes } from './routes/trends'
 import { payeeRoutes } from './routes/payees'
@@ -36,6 +38,8 @@ export function createApp(db: DB) {
   api.route('/transactions', transactionRoutes(db))
   api.route('/trends', trendRoutes(db))
   api.route('/funds', fundRoutes(db))
+  api.route('/debts', debtRoutes(db))
+  api.route('/settings', settingRoutes(db))
 
   const app = new Hono()
   app.route('/api', api)

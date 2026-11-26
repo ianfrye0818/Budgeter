@@ -2,6 +2,7 @@ import { createBrowserRouter } from 'react-router'
 
 import { AccountsPage } from '@/features/accounts/accounts-page'
 import { DashboardPage } from '@/features/dashboard/dashboard-page'
+import { DebtsPage } from '@/features/debts/debts-page'
 import { FundsPage } from '@/features/funds/funds-page'
 import { IncomePage } from '@/features/income/income-page'
 import { PayeesPage } from '@/features/payees/payees-page'
@@ -21,7 +22,7 @@ export const router = createBrowserRouter([
       { path: 'transactions/:month?', element: <TransactionsPage /> },
       { path: 'results/:month?', element: <ResultsPage /> },
       { path: 'funds', element: <FundsPage /> },
-      { path: 'debts', element: <Placeholder title="Debt Snowball" description="Pay off debts smallest balance first." /> },
+      { path: 'debts', element: <DebtsPage /> },
       { path: 'payees', element: <PayeesPage /> },
       { path: 'accounts', element: <AccountsPage /> },
       { path: 'income', element: <IncomePage /> },
