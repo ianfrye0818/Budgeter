@@ -132,6 +132,39 @@ describe('/api/months', () => {
     expect(dec.payeePlanned.get(taxes.id) ?? 0).toBe(0)
   })
 
+  it('moves a payday for a holiday, even into the previous month', async () => {
+    const { t, rent } = await setup()
+    const nov = (await t.post<MonthPlan>('/months/2026-11', {})).body
+    const nov27 = nov.paydays[3]
+
+    // Thanksgiving: paid Wednesday instead of Friday
+    const moved = await t.patch<{ date: string; scheduledDate: string }>(`/paydays/${nov27.id}`, { date: '2026-11-25' })
+    expect(moved.body).toMatchObject({ date: '2026-11-25', scheduledDate: '2026-11-27' })
+    // Sync doesn't re-add the Friday
+    expect((await t.post<{ changed: number }>('/months/2026-11/sync-income')).body.changed).toBe(0)
+    expect((await t.get<MonthPlan>('/months/2026-11/plan')).body.paydays.map((p) => p.date)).toEqual([
+      '2026-11-06',
+      '2026-11-13',
+      '2026-11-20',
+      '2026-11-25',
+    ])
+    // Moving it back clears the marker; too far or onto another payday is refused
+    expect((await t.patch(`/paydays/${nov27.id}`, { date: '2026-11-27' })).body).toMatchObject({ scheduledDate: null })
+    expect((await t.patch(`/paydays/${nov27.id}`, { date: '2026-12-05' })).status).toBe(400)
+    expect((await t.patch(`/paydays/${nov27.id}`, { date: '2026-11-20' })).status).toBe(409)
+
+    // New Year's Day: January's Jan 1 payday paid on Dec 31 still funds January
+    const jan = (await t.post<MonthPlan>('/months/2027-01', {})).body
+    const jan1 = jan.paydays[0]
+    expect(jan1.date).toBe('2027-01-01')
+    await t.patch(`/paydays/${jan1.id}`, { date: '2026-12-31' })
+    await t.put(`/paydays/${jan1.id}/allocations/${rent.id}`, { plannedCents: 70000 })
+    const after = (await t.get<MonthPlan>('/months/2027-01/plan')).body
+    expect(after.paydays[0]).toMatchObject({ id: jan1.id, date: '2026-12-31', scheduledDate: '2027-01-01' })
+    expect(summarizePlan(after).payeePlanned.get(rent.id)).toBe(70000)
+    expect((await t.post<{ changed: number }>('/months/2027-01/sync-income')).body.changed).toBe(0)
+  })
+
   it('deletes a month with everything in it', async () => {
     const { t } = await setup()
     await t.post('/months/2026-11', { fill: 'defaults' })

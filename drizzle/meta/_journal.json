@@ -29,6 +29,13 @@
       "when": 1795725940858,
       "tag": "0003_periodic_bills",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795727665448,
+      "tag": "0004_payday_scheduled_date",
+      "breakpoints": true
     }
   ]
 }

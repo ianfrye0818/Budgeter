@@ -81,6 +81,8 @@ export type PaydayIncome = {
 export type PlanPayday = {
   id: number
   date: ISODate
+  /** Set when the payday was moved off its scheduled date (holiday pay). */
+  scheduledDate: ISODate | null
   notes: string | null
   income: PaydayIncome[]
 }

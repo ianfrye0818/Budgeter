@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   allocationActual,
+  budgetDay,
   copyPlan,
   fillFromDefaults,
   dueMonthsOf,
@@ -51,10 +52,10 @@ const alloc = (paydayId: number, payeeId: number, plannedCents: number, over: Pa
 
 // November 2026 from the spreadsheet
 const nov: PlanPayday[] = [
-  { id: 1, date: '2026-11-06', notes: null, income: [{ incomeSourceId: 1, expectedCents: 90000, actualCents: null }, { incomeSourceId: 2, expectedCents: 160000, actualCents: null }] },
-  { id: 2, date: '2026-11-13', notes: null, income: [{ incomeSourceId: 1, expectedCents: 90000, actualCents: 90000 }] },
-  { id: 3, date: '2026-11-20', notes: null, income: [{ incomeSourceId: 1, expectedCents: 90000, actualCents: null }, { incomeSourceId: 2, expectedCents: 160000, actualCents: null }] },
-  { id: 4, date: '2026-11-27', notes: null, income: [{ incomeSourceId: 1, expectedCents: 90000, actualCents: null }] },
+  { id: 1, date: '2026-11-06', scheduledDate: null, notes: null, income: [{ incomeSourceId: 1, expectedCents: 90000, actualCents: null }, { incomeSourceId: 2, expectedCents: 160000, actualCents: null }] },
+  { id: 2, date: '2026-11-13', scheduledDate: null, notes: null, income: [{ incomeSourceId: 1, expectedCents: 90000, actualCents: 90000 }] },
+  { id: 3, date: '2026-11-20', scheduledDate: null, notes: null, income: [{ incomeSourceId: 1, expectedCents: 90000, actualCents: null }, { incomeSourceId: 2, expectedCents: 160000, actualCents: null }] },
+  { id: 4, date: '2026-11-27', scheduledDate: null, notes: null, income: [{ incomeSourceId: 1, expectedCents: 90000, actualCents: null }] },
 ]
 const RENT = 10
 const GROCERIES = 11
@@ -83,9 +84,25 @@ describe('allocationActual', () => {
 
 describe('fundingPaydays', () => {
   it('uses paydays on or before the due day, else all of them', () => {
-    expect(fundingPaydays(nov, 20).map((p) => p.id)).toEqual([1, 2, 3])
-    expect(fundingPaydays(nov, 1).map((p) => p.id)).toEqual([1, 2, 3, 4])
-    expect(fundingPaydays(nov, null).map((p) => p.id)).toEqual([1, 2, 3, 4])
+    expect(fundingPaydays(nov, 20, '2026-11').map((p) => p.id)).toEqual([1, 2, 3])
+    expect(fundingPaydays(nov, 1, '2026-11').map((p) => p.id)).toEqual([1, 2, 3, 4])
+    expect(fundingPaydays(nov, null, '2026-11').map((p) => p.id)).toEqual([1, 2, 3, 4])
+  })
+
+  it('treats a payday moved into the previous month as the start of the month', () => {
+    // January 2027: the Jan 1 payday was paid early on Dec 31
+    const jan = [
+      { id: 1, date: '2026-12-31' },
+      { id: 2, date: '2027-01-08' },
+      { id: 3, date: '2027-01-15' },
+    ]
+    expect(fundingPaydays(jan, 5, '2027-01').map((p) => p.id)).toEqual([1])
+    expect(budgetDay('2026-12-31', '2027-01')).toBe(0)
+    expect(budgetDay('2027-02-01', '2027-01')).toBe(32)
+    expect(budgetDay('2027-01-15', '2027-01')).toBe(15)
+    // A lump-sum bill due in January still lands in January
+    const due = payee(30, { defaultMode: 'periodic', defaultAmountCents: 12000, dueMonth: 1, billPlan: 'lump' })
+    expect(fillFromDefaults([due], jan, new Set(), '2027-01').reduce((t, w) => t + w.plannedCents, 0)).toBe(12000)
   })
 })
 
@@ -98,7 +115,7 @@ describe('fillFromDefaults', () => {
       payee(13, { defaultAmountCents: 5000, archived: true }),
       payee(14), // no default
     ]
-    const writes = fillFromDefaults(payees, nov, new Set([12]))
+    const writes = fillFromDefaults(payees, nov, new Set([12]), '2026-11')
     expect(writes.filter((w) => w.payeeId === RENT)).toEqual([
       { paydayId: 1, payeeId: RENT, plannedCents: 56000 },
       { paydayId: 2, payeeId: RENT, plannedCents: 56000 },
@@ -215,20 +232,20 @@ describe('bills due every few months', () => {
   const every4 = { dueMonth: 3, intervalMonths: 4 }
 
   it('plans a lump-sum bill only in its due months, before the due day', () => {
-    expect(fillFromDefaults([carTaxes], nov, new Set())).toEqual([
+    expect(fillFromDefaults([carTaxes], nov, new Set(), '2026-11')).toEqual([
       { paydayId: 1, payeeId: 20, plannedCents: 30000 },
       { paydayId: 2, payeeId: 20, plannedCents: 30000 },
     ])
-    expect(fillFromDefaults([carTaxes], [{ id: 9, date: '2026-12-04' }], new Set())).toEqual([])
+    expect(fillFromDefaults([carTaxes], [{ id: 9, date: '2026-12-04' }], new Set(), '2026-12')).toEqual([])
     // every 6 months from May -> also due in November
-    expect(fillFromDefaults([insurance], nov, new Set()).map((w) => w.plannedCents)).toEqual([16000, 16000, 16000])
-    expect(fillFromDefaults([insurance], [{ id: 9, date: '2026-12-04' }], new Set())).toEqual([])
+    expect(fillFromDefaults([insurance], nov, new Set(), '2026-11').map((w) => w.plannedCents)).toEqual([16000, 16000, 16000])
+    expect(fillFromDefaults([insurance], [{ id: 9, date: '2026-12-04' }], new Set(), '2026-12')).toEqual([])
   })
 
   it('saves an even share every month for a save-up bill', () => {
-    const writes = fillFromDefaults([amazon], nov, new Set())
+    const writes = fillFromDefaults([amazon], nov, new Set(), '2026-11')
     expect(writes.map((w) => w.plannedCents)).toEqual([290, 290, 289, 289]) // 139.00 / 12 = 11.58, extra cents first
-    const sixMonthly = fillFromDefaults([{ ...insurance, billPlan: 'save' }], nov, new Set())
+    const sixMonthly = fillFromDefaults([{ ...insurance, billPlan: 'save' }], nov, new Set(), '2026-11')
     expect(sixMonthly.reduce((s, w) => s + w.plannedCents, 0)).toBe(8000) // $480 / 6
   })
 

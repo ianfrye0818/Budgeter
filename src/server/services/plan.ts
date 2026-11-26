@@ -129,6 +129,7 @@ export function loadPlan(db: DB, ym: YearMonth): MonthPlan | null {
     paydays: days.map((d) => ({
       id: d.id,
       date: d.date,
+      scheduledDate: d.scheduledDate,
       notes: d.notes,
       income: income
         .filter((i) => i.paydayId === d.id)
@@ -200,7 +201,7 @@ export function fillMonthFromDefaults(db: Conn, ym: YearMonth) {
     .from(allocations)
     .where(and(inArray(allocations.paydayId, days.map((d) => d.id)), sql`${allocations.plannedCents} <> 0`))
     .all()
-  const writes = fillFromDefaults(db.select().from(payees).all(), days, new Set(planned.map((p) => p.payeeId)))
+  const writes = fillFromDefaults(db.select().from(payees).all(), days, new Set(planned.map((p) => p.payeeId)), ym)
   writeAllocations(db, writes)
   return writes.length
 }
@@ -240,7 +241,7 @@ export function copyPreviousMonth(db: Conn, ym: YearMonth, from?: YearMonth) {
     allPayees,
   )
   // Lump-sum periodic bills aren't copied; plan them only in months they're due.
-  const periodic = fillFromDefaults(allPayees.filter(isPeriodicLump), curDays, new Set())
+  const periodic = fillFromDefaults(allPayees.filter(isPeriodicLump), curDays, new Set(), ym)
   db.update(allocations)
     .set({ plannedCents: 0 })
     .where(inArray(allocations.paydayId, curDays.map((d) => d.id)))

@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, or } from 'drizzle-orm'
 import type { Context } from 'hono'
 import { Hono } from 'hono'
 
@@ -89,7 +89,12 @@ export function monthRoutes(db: DB) {
     db.transaction((tx) => {
       for (const s of tx.select().from(incomeSources).where(eq(incomeSources.active, true)).all()) {
         for (const date of payDatesInMonth(s, ym)) {
-          let payday = tx.select().from(paydays).where(eq(paydays.date, date)).get()
+          // A payday moved for a holiday still counts as this scheduled date.
+          let payday = tx
+            .select()
+            .from(paydays)
+            .where(or(eq(paydays.date, date), eq(paydays.scheduledDate, date)))
+            .get()
           if (!payday) {
             payday = tx.insert(paydays).values({ monthId: ym, date }).returning().get()
             added++

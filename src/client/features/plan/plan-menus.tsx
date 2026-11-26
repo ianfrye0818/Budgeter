@@ -1,4 +1,5 @@
 import {
+  CalendarClock,
   CalendarPlus,
   Copy,
   Eraser,
@@ -10,6 +11,7 @@ import {
   Sparkles,
   Split,
   Trash2,
+  Undo2,
 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
@@ -36,7 +38,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { plural } from '@/lib/format'
-import { formatDate, formatMonth, monthEnd, monthStart } from '@shared/dates'
+import { addDays, daysBetween, formatDate, formatMonth, monthEnd, monthStart } from '@shared/dates'
+import { MAX_PAYDAY_MOVE_DAYS } from '@shared/schemas'
 import type { MonthPlan, Payee, PlanPayday } from '@shared/types'
 
 import {
@@ -46,7 +49,7 @@ import {
   useDeletePayday,
   useMonthAction,
   useMonths,
-  useUpdatePaydayNotes,
+  useUpdatePayday,
 } from './api'
 
 /** "…" menu in the page header for whole-month actions. */
@@ -182,6 +185,7 @@ function AddPaydayDialog({
 export function PaydayMenu({ plan, payday }: { plan: MonthPlan; payday: PlanPayday }) {
   const del = useDeletePayday(plan.month.id)
   const [notesOpen, setNotesOpen] = useState(false)
+  const [dateOpen, setDateOpen] = useState(false)
   const [confirm, setConfirm] = useState(false)
 
   return (
@@ -197,6 +201,9 @@ export function PaydayMenu({ plan, payday }: { plan: MonthPlan; payday: PlanPayd
           <DropdownMenuItem onClick={() => setNotesOpen(true)}>
             <NotebookPen /> {payday.notes ? 'Edit notes' : 'Add notes'}
           </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setDateOpen(true)}>
+            <CalendarClock /> Change date…
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={() => setConfirm(true)}>
             <Trash2 /> Remove payday
@@ -204,6 +211,7 @@ export function PaydayMenu({ plan, payday }: { plan: MonthPlan; payday: PlanPayd
         </DropdownMenuContent>
       </DropdownMenu>
       <PaydayNotesDialog plan={plan} payday={payday} open={notesOpen} onOpenChange={setNotesOpen} />
+      <PaydayDateDialog plan={plan} payday={payday} open={dateOpen} onOpenChange={setDateOpen} />
       <ConfirmDialog
         open={confirm}
         onOpenChange={setConfirm}
@@ -213,6 +221,87 @@ export function PaydayMenu({ plan, payday }: { plan: MonthPlan; payday: PlanPayd
         onConfirm={() => del.mutate(payday.id)}
       />
     </>
+  )
+}
+
+/** Move a payday that came early or late (holidays). It stays in this month's budget. */
+function PaydayDateDialog({
+  plan,
+  payday,
+  open,
+  onOpenChange,
+}: {
+  plan: MonthPlan
+  payday: PlanPayday
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const update = useUpdatePayday(plan.month.id)
+  const scheduled = payday.scheduledDate ?? payday.date
+  const [date, setDate] = useState(payday.date)
+  const tooFar = !!date && Math.abs(daysBetween(scheduled, date)) > MAX_PAYDAY_MOVE_DAYS
+  const save = (next: string) => update.mutate({ id: payday.id, date: next }, { onSuccess: () => onOpenChange(false) })
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (o) setDate(payday.date)
+        onOpenChange(o)
+      }}
+    >
+      <DialogContent className="sm:max-w-sm">
+        <form
+          className="grid gap-5"
+          onSubmit={(e) => {
+            e.preventDefault()
+            save(date)
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Change payday date</DialogTitle>
+            <DialogDescription>
+              Paid early or late (a holiday, say)? Move it here. It still counts toward {formatMonth(plan.month.id)}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2">
+            <Label htmlFor="payday-new-date">Paid on</Label>
+            <Input
+              id="payday-new-date"
+              type="date"
+              min={addDays(scheduled, -MAX_PAYDAY_MOVE_DAYS)}
+              max={addDays(scheduled, MAX_PAYDAY_MOVE_DAYS)}
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              aria-invalid={tooFar || undefined}
+              autoFocus
+              required
+            />
+            <p className="text-xs text-muted-foreground">
+              Scheduled for {formatDate(scheduled, { weekday: 'long', month: 'short', day: 'numeric' })}. Up to{' '}
+              {MAX_PAYDAY_MOVE_DAYS} days either way.
+            </p>
+          </div>
+          <DialogFooter className="sm:justify-between">
+            {payday.scheduledDate ? (
+              <Button type="button" variant="ghost" onClick={() => save(scheduled)} disabled={update.isPending}>
+                <Undo2 /> Back to {formatDate(scheduled)}
+              </Button>
+            ) : (
+              <span />
+            )}
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={!date || tooFar || date === payday.date || update.isPending}>
+                Move payday
+              </Button>
+            </div>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -227,7 +316,7 @@ function PaydayNotesDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const update = useUpdatePaydayNotes(plan.month.id)
+  const update = useUpdatePayday(plan.month.id)
   const [notes, setNotes] = useState(payday.notes ?? '')
   return (
     <Dialog

@@ -123,6 +123,12 @@ export const paydays = sqliteTable(
       .notNull()
       .references(() => months.id, { onDelete: 'cascade' }),
     date: text('date').notNull().unique(),
+    /**
+     * Set when the payday was moved (e.g. paid early for a holiday): the date
+     * the pay schedule had it on. Can be in the next/previous month; the
+     * payday still belongs to monthId.
+     */
+    scheduledDate: text('scheduled_date'),
     notes: text('notes'),
     createdAt: createdAt(),
   },

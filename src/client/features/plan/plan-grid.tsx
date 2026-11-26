@@ -1,7 +1,8 @@
-import { PiggyBank, Receipt } from 'lucide-react'
+import { CalendarClock, PiggyBank, Receipt } from 'lucide-react'
 import { Fragment, useMemo, type ReactNode } from 'react'
 
 import { GridCell } from '@/components/grid-cell'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { formatDate, todayISO } from '@shared/dates'
@@ -84,7 +85,19 @@ export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, 
               <th key={p.id} className={cn('min-w-36 border-b px-2 py-2.5 text-right font-medium', colClass(p.id))}>
                 <div className="flex items-center justify-end gap-1">
                   {p.id === currentPaydayId && <span className="size-1.5 rounded-full bg-primary" title="Current payday" />}
-                  <span>{formatDate(p.date)}</span>
+                  {p.scheduledDate ? (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span tabIndex={0} className="flex items-center gap-1 text-warning outline-none focus-visible:underline">
+                          <CalendarClock className="size-3.5" aria-hidden />
+                          {formatDate(p.date)}
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>Moved from {formatDate(p.scheduledDate)}</TooltipContent>
+                    </Tooltip>
+                  ) : (
+                    <span>{formatDate(p.date)}</span>
+                  )}
                   {renderPaydayActions?.(p.id)}
                 </div>
               </th>

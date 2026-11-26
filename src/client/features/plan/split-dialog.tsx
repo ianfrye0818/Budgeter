@@ -47,7 +47,7 @@ function SplitForm({ plan, payee, onDone }: { plan: MonthPlan; payee: Payee; onD
   const [chosen, setChosen] = useState<number[]>(() =>
     current.length
       ? current.map((a) => a.paydayId)
-      : fundingPaydays(plan.paydays, payee.dueDay).map((p) => p.id),
+      : fundingPaydays(plan.paydays, payee.dueDay, plan.month.id).map((p) => p.id),
   )
 
   const allIds = plan.paydays.map((p) => p.id)

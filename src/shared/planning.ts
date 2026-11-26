@@ -2,7 +2,7 @@
  * Pure planning math for a month: totals, "left to assign", and the helpers
  * that fill a plan (defaults, copy last month, split a bill).
  */
-import { addMonths, daysInMonth, type ISODate } from './dates'
+import { addMonths, daysInMonth, type ISODate, type YearMonth } from './dates'
 import { splitEvenly, sumCents } from './money'
 import type { MonthPlan, Payee, PlanAllocation } from './types'
 
@@ -70,12 +70,22 @@ export function summarizePlan(plan: Pick<MonthPlan, 'paydays' | 'allocations' | 
 type PaydayRef = { id: number; date: ISODate }
 
 /**
+ * A payday's day-of-month within its budget month. A payday moved into the
+ * previous month (paid early for a holiday) counts as day 0, one moved into
+ * the next month as day 32.
+ */
+export function budgetDay(date: ISODate, ym: YearMonth) {
+  const m = date.slice(0, 7)
+  return m < ym ? 0 : m > ym ? 32 : Number(date.slice(8, 10))
+}
+
+/**
  * Which paydays should fund a monthly bill: the ones on or before its due day.
  * If none are (e.g. due the 1st, likely next month's bill), use them all.
  */
-export function fundingPaydays<P extends PaydayRef>(paydays: P[], dueDay: number | null): P[] {
+export function fundingPaydays<P extends PaydayRef>(paydays: P[], dueDay: number | null, ym: YearMonth): P[] {
   if (!dueDay) return paydays
-  const before = paydays.filter((p) => Number(p.date.slice(8, 10)) <= dueDay)
+  const before = paydays.filter((p) => budgetDay(p.date, ym) <= dueDay)
   return before.length ? before : paydays
 }
 
@@ -87,6 +97,8 @@ export function fillFromDefaults(
   payees: Payee[],
   paydays: PaydayRef[],
   alreadyPlanned: ReadonlySet<number>,
+  /** The budget month (paydays can be moved into a neighboring month). */
+  ym: YearMonth,
 ): AllocationWrite[] {
   if (!paydays.length) return []
   const writes: AllocationWrite[] = []
@@ -95,7 +107,7 @@ export function fillFromDefaults(
     if (payee.defaultMode === 'per_payday') {
       for (const p of paydays) writes.push({ paydayId: p.id, payeeId: payee.id, plannedCents: payee.defaultAmountCents })
     } else if (payee.defaultMode === 'periodic') {
-      const month = Number(paydays[0].date.slice(5, 7))
+      const month = Number(ym.slice(5, 7))
       if (payee.billPlan === 'save') {
         // An even share of each bill every month (1/12 for yearly, 1/6 for every 6 months...).
         const monthly = Math.round(payee.defaultAmountCents / payee.intervalMonths)
@@ -104,13 +116,13 @@ export function fillFromDefaults(
         )
       } else if (isDueMonth(payee, month)) {
         // The whole amount, but only in the months it's due.
-        const targets = fundingPaydays(paydays, payee.dueDay)
+        const targets = fundingPaydays(paydays, payee.dueDay, ym)
         splitEvenly(payee.defaultAmountCents, targets.length).forEach((cents, i) =>
           writes.push({ paydayId: targets[i].id, payeeId: payee.id, plannedCents: cents }),
         )
       }
     } else {
-      const targets = fundingPaydays(paydays, payee.dueDay)
+      const targets = fundingPaydays(paydays, payee.dueDay, ym)
       splitEvenly(payee.defaultAmountCents, targets.length).forEach((cents, i) =>
         writes.push({ paydayId: targets[i].id, payeeId: payee.id, plannedCents: cents }),
       )

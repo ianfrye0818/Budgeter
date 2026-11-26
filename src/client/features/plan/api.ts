@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { qk } from '@/lib/query-keys'
 import type { YearMonth } from '@shared/dates'
-import type { AllocationBatch, AllocationUpsert, IncomeUpsert, MonthCreate } from '@shared/schemas'
+import type { AllocationBatch, AllocationUpsert, IncomeUpsert, MonthCreate, PaydayUpdate } from '@shared/schemas'
 import type { MonthListItem, MonthPlan, PlanAllocation } from '@shared/types'
 
 export function useMonths() {
@@ -78,10 +78,11 @@ export function useDeletePayday(ym: YearMonth) {
   return useMutation({ mutationFn: (id: number) => api.delete(`/paydays/${id}`), onSuccess: invalidate })
 }
 
-export function useUpdatePaydayNotes(ym: YearMonth) {
+/** Change a payday's notes or date (holiday pay). */
+export function useUpdatePayday(ym: YearMonth) {
   const invalidate = useInvalidateMonth(ym)
   return useMutation({
-    mutationFn: ({ id, notes }: { id: number; notes: string }) => api.patch(`/paydays/${id}`, { notes }),
+    mutationFn: ({ id, ...input }: PaydayUpdate & { id: number }) => api.patch(`/paydays/${id}`, input),
     onSuccess: invalidate,
   })
 }

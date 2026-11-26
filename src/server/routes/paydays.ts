@@ -1,7 +1,8 @@
 import { eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 
-import { allocationBatch, allocationUpsert, incomeUpsert, paydayUpdate } from '@shared/schemas'
+import { daysBetween } from '@shared/dates'
+import { allocationBatch, allocationUpsert, incomeUpsert, MAX_PAYDAY_MOVE_DAYS, paydayUpdate } from '@shared/schemas'
 import type { DB } from '../db'
 import { allocations, incomeSources, paydayIncome, paydays, payees, transactions } from '../db/schema'
 import { writeAllocations } from '../services/plan'
@@ -19,9 +20,24 @@ export function paydayRoutes(db: DB) {
 
   r.patch('/:id', async (c) => {
     const id = idParam(c)
-    const input = await body(c, paydayUpdate)
-    const row = db.update(paydays).set(input).where(eq(paydays.id, id)).returning().get()
-    return row ? c.json(row) : notFound('Payday')
+    const { date, ...input } = await body(c, paydayUpdate)
+    const existing = assertPayday(id)
+    const changes: Partial<typeof paydays.$inferInsert> = { ...input }
+
+    // Moving a payday (paid early/late for a holiday). It stays in its budget
+    // month; we remember where the schedule had it so sync doesn't re-add it.
+    if (date !== undefined && date !== existing.date) {
+      const scheduled = existing.scheduledDate ?? existing.date
+      if (Math.abs(daysBetween(scheduled, date)) > MAX_PAYDAY_MOVE_DAYS) {
+        badRequest(`A payday can move at most ${MAX_PAYDAY_MOVE_DAYS} days from its scheduled date (${scheduled})`)
+      }
+      const taken = db.select({ id: paydays.id }).from(paydays).where(eq(paydays.date, date)).get()
+      if (taken) conflict('There is already a payday on that date')
+      changes.date = date
+      changes.scheduledDate = date === scheduled ? null : scheduled
+    }
+    if (!Object.keys(changes).length) return c.json(existing)
+    return c.json(db.update(paydays).set(changes).where(eq(paydays.id, id)).returning().get())
   })
 
   // Transactions would be lost, so a payday that has any can't be removed.

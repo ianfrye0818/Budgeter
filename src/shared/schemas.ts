@@ -95,7 +95,14 @@ export type MonthUpdate = z.input<typeof monthUpdate>
 export const paydayCreate = z.object({ date: isoDate })
 export type PaydayCreate = z.input<typeof paydayCreate>
 
-export const paydayUpdate = z.object({ notes: optionalText })
+/** How far a payday can be moved from its scheduled date (holiday pay). */
+export const MAX_PAYDAY_MOVE_DAYS = 7
+
+export const paydayUpdate = z.object({
+  notes: optionalText.optional(),
+  /** Move the payday (paid early/late for a holiday). Up to 7 days from its scheduled date. */
+  date: isoDate.optional(),
+})
 export type PaydayUpdate = z.input<typeof paydayUpdate>
 
 export const incomeUpsert = z.object({
