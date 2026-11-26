@@ -16,6 +16,8 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist/client',
+    // Local/desktop app: one bundle is fine, nothing is fetched over a network.
+    chunkSizeWarningLimit: 2000,
   },
   server: {
     // In dev the API runs as a separate process; forward /api calls to it.
