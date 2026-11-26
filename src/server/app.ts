@@ -13,6 +13,7 @@ import { ZodError } from 'zod'
 
 import type { DB } from './db'
 import { accountRoutes } from './routes/accounts'
+import { actualsImportRoutes } from './routes/actuals-import'
 import { categoryRoutes } from './routes/categories'
 import { debtRoutes } from './routes/debts'
 import { fundRoutes } from './routes/funds'
@@ -42,6 +43,7 @@ export function createApp(db: DB) {
   api.route('/debts', debtRoutes(db))
   api.route('/settings', settingRoutes(db))
   api.route('/import', importRoutes(db))
+  api.route('/actuals-import', actualsImportRoutes(db))
 
   const app = new Hono()
   app.route('/api', api)

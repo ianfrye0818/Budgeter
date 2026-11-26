@@ -17,6 +17,7 @@
 import ExcelJS from 'exceljs'
 
 import { dollarsToCents } from '@shared/money'
+import { nameKey } from '@shared/names'
 
 export type ParsedAllocation = { payee: string; cents: number }
 export type ParsedPayday = { date: string; incomeCents: number; allocations: ParsedAllocation[] }
@@ -93,9 +94,7 @@ export function cleanName(s: string) {
 }
 
 /** Loose key for matching names across sheets and the database. */
-export function nameKey(s: string) {
-  return cleanName(s).toLowerCase().replace(/[^a-z0-9]/g, '')
-}
+export { nameKey }
 
 function monthIdFromSheet(name: string): string | null {
   const m = /^([A-Za-z]+)\s+(\d{4})$/.exec(name.trim())

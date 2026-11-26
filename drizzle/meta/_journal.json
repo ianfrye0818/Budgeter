@@ -36,6 +36,13 @@
       "when": 1795727665448,
       "tag": "0004_payday_scheduled_date",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795727893206,
+      "tag": "0005_quicken_import",
+      "breakpoints": true
     }
   ]
 }

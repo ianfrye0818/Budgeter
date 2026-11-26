@@ -171,3 +171,25 @@ export const snapshotCreate = z.object({ date: isoDate, balanceCents: cents.min(
 export type SnapshotCreate = z.input<typeof snapshotCreate>
 
 export const settingValue = z.object({ value: z.string().max(10000) })
+
+// Quicken actuals import
+export const importTarget = z.object({
+  target: z.enum(['payee', 'income', 'ignore']),
+  targetId: z.number().int().positive().nullable(),
+})
+export const actualsPreviewRequest = z.object({ csv: z.string().min(1).max(10_000_000) })
+export const actualsApplyRequest = z.object({
+  csv: z.string().min(1).max(10_000_000),
+  rules: z
+    .array(
+      importTarget.extend({
+        /** 'clear' forgets a remembered rule (e.g. a payee goes back to using its category). */
+        target: z.enum(['payee', 'income', 'ignore', 'clear']),
+        kind: z.enum(['category', 'payee']),
+        key: z.string().max(500),
+        label: z.string().max(500),
+      }),
+    )
+    .max(5000),
+})
+export type ActualsApplyRequest = z.input<typeof actualsApplyRequest>

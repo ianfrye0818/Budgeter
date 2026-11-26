@@ -199,3 +199,63 @@ export type ImportResult = {
   debtsCreated: number
   snapshotsAdded: number
 }
+
+// ---- Quicken actuals import ---------------------------------------------
+
+/** What a Quicken category or payee maps to. */
+export type ImportTarget = { target: 'payee' | 'income' | 'ignore'; targetId: number | null }
+
+export type ImportRule = {
+  kind: 'category' | 'payee'
+  key: string
+  label: string
+  /** 'clear' forgets a remembered rule. */
+  target: ImportTarget['target'] | 'clear'
+  targetId: number | null
+}
+
+export type ActualsPreview = {
+  rowCount: number
+  columns: Record<string, string>
+  skipped: { line: number; reason: string }[]
+  /** Months the file covers and whether they've been started in the app. */
+  months: { id: YearMonth; started: boolean; rows: number; outCents: number; inCents: number }[]
+  /** First and last transaction date in the file (re-imports replace this range). */
+  range: { from: ISODate; to: ISODate } | null
+  categories: {
+    key: string
+    label: string
+    count: number
+    /** Money out (positive) and in, in cents. */
+    outCents: number
+    inCents: number
+    /** Saved rule from an earlier import, if any. */
+    rule: ImportTarget | null
+    /** Best guess when there's no saved rule. */
+    suggestion: ImportTarget | null
+  }[]
+  payees: {
+    key: string
+    label: string
+    /** Categories this payee appears under in the file. */
+    categories: string[]
+    count: number
+    netCents: number
+    rule: ImportTarget | null
+    suggestion: ImportTarget | null
+  }[]
+  /** Quicken account names and the app account they match (by name), if any. */
+  accounts: { label: string; accountId: number | null }[]
+  /** Quicken transactions already imported for this date range (would be replaced). */
+  previouslyImported: number
+}
+
+export type ActualsResult = {
+  transactionsCreated: number
+  transactionsReplaced: number
+  incomeUpdated: number
+  ignored: number
+  unmapped: number
+  /** Rows in months that haven't been started, or with no payday to land on. */
+  skipped: { line: number; reason: string }[]
+}

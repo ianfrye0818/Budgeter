@@ -191,9 +191,14 @@ export const transactions = sqliteTable(
     /** Positive = money out. Negative = refund. */
     amountCents: integer('amount_cents').notNull(),
     memo: text('memo'),
+    /** Where an imported transaction came from ('quicken'); null if typed in. */
+    source: text('source'),
+    /** The source's identity for the row, so re-imports don't duplicate it. */
+    externalId: text('external_id'),
     createdAt: createdAt(),
   },
   (t) => [
+    uniqueIndex('transactions_external_unique').on(t.source, t.externalId),
     index('transactions_payday_idx').on(t.paydayId),
     index('transactions_payee_idx').on(t.payeeId),
     index('transactions_date_idx').on(t.date),
@@ -227,6 +232,31 @@ export const debtSnapshots = sqliteTable(
     balanceCents: integer('balance_cents').notNull(),
   },
   (t) => [uniqueIndex('debt_snapshots_unique').on(t.debtId, t.date)],
+)
+
+/**
+ * Remembered mapping from an import's labels to budget lines, e.g. Quicken
+ * category "Food:Groceries" -> payee Groceries. A 'payee' rule (Quicken
+ * payee name) wins over a 'category' rule.
+ */
+export const importRules = sqliteTable(
+  'import_rules',
+  {
+    id: id(),
+    source: text('source').notNull(), // 'quicken'
+    kind: text('kind', { enum: ['category', 'payee'] }).notNull(),
+    /** Loose key of the label (lowercase alphanumerics). */
+    key: text('key').notNull(),
+    /** The label as it appeared, for display. */
+    label: text('label').notNull(),
+    target: text('target', { enum: ['payee', 'income', 'ignore'] }).notNull(),
+    /** Payee id or income source id, depending on target. */
+    targetId: integer('target_id'),
+    updatedAt: text('updated_at')
+      .notNull()
+      .default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [uniqueIndex('import_rules_unique').on(t.source, t.kind, t.key)],
 )
 
 /** Simple key/value app settings. */
