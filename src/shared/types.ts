@@ -16,6 +16,10 @@ export type Account = {
   archived: boolean
 }
 
+export const DEFAULT_MODES = ['monthly', 'per_payday'] as const
+/** 'monthly' = one amount split across paydays; 'per_payday' = same amount every payday. */
+export type DefaultMode = (typeof DEFAULT_MODES)[number]
+
 export type Category = {
   id: number
   name: string
@@ -29,6 +33,7 @@ export type Payee = {
   name: string
   defaultAccountId: number | null
   defaultAmountCents: number
+  defaultMode: DefaultMode
   dueDay: number | null
   isFund: boolean
   fundOpeningCents: number
@@ -51,3 +56,49 @@ export type IncomeSource = {
 }
 
 export type { Frequency, ISODate, YearMonth }
+
+// ---- Monthly plan --------------------------------------------------------
+
+export type PaydayIncome = {
+  incomeSourceId: number
+  expectedCents: number
+  actualCents: number | null
+}
+
+export type PlanPayday = {
+  id: number
+  date: ISODate
+  notes: string | null
+  income: PaydayIncome[]
+}
+
+export type PlanAllocation = {
+  paydayId: number
+  payeeId: number
+  plannedCents: number
+  /** Quick-entered actual (ignored when txnCount > 0). */
+  actualCents: number | null
+  /** Overrides the payee's default account. */
+  accountId: number | null
+  note: string | null
+  /** Sum and count of transactions logged against this payee + payday. */
+  txnCents: number
+  txnCount: number
+}
+
+export type MonthPlan = {
+  month: { id: YearMonth; notes: string | null }
+  paydays: PlanPayday[]
+  allocations: PlanAllocation[]
+  incomeSources: IncomeSource[]
+  categories: Category[]
+  /** Active payees plus archived ones that have data this month. */
+  payees: Payee[]
+}
+
+export type MonthListItem = {
+  id: YearMonth
+  paydayCount: number
+  incomeCents: number
+  plannedCents: number
+}

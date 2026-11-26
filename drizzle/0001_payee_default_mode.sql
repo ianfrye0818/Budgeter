@@ -1,0 +1,1 @@
+ALTER TABLE `payees` ADD `default_mode` text DEFAULT 'monthly' NOT NULL;

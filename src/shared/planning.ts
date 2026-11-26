@@ -1,0 +1,166 @@
+/**
+ * Pure planning math for a month: totals, "left to assign", and the helpers
+ * that fill a plan (defaults, copy last month, split a bill).
+ */
+import type { ISODate } from './dates'
+import { splitEvenly, sumCents } from './money'
+import type { MonthPlan, Payee, PlanAllocation } from './types'
+
+export type AllocationWrite = { paydayId: number; payeeId: number; plannedCents: number }
+
+export const allocKey = (paydayId: number, payeeId: number) => `${paydayId}:${payeeId}`
+
+/** Actual spent for one allocation: transactions win over the quick entry (D12). */
+export function allocationActual(a: Pick<PlanAllocation, 'actualCents' | 'txnCents' | 'txnCount'>) {
+  return a.txnCount > 0 ? a.txnCents : a.actualCents
+}
+
+export type PaydaySummary = {
+  incomeCents: number
+  /** null when no actual income has been entered for this payday. */
+  actualIncomeCents: number | null
+  plannedCents: number
+  /** Income minus planned. Zero means every dollar has a job. */
+  leftCents: number
+}
+
+export type PlanSummary = {
+  paydays: Map<number, PaydaySummary>
+  payeePlanned: Map<number, number>
+  categoryPlanned: Map<number, number>
+  month: { incomeCents: number; plannedCents: number; leftCents: number }
+}
+
+export function summarizePlan(plan: Pick<MonthPlan, 'paydays' | 'allocations' | 'payees'>): PlanSummary {
+  const paydays = new Map<number, PaydaySummary>()
+  for (const p of plan.paydays) {
+    const actuals = p.income.filter((i) => i.actualCents !== null)
+    paydays.set(p.id, {
+      incomeCents: sumCents(p.income.map((i) => i.expectedCents)),
+      actualIncomeCents: actuals.length ? sumCents(actuals.map((i) => i.actualCents)) : null,
+      plannedCents: 0,
+      leftCents: 0,
+    })
+  }
+
+  const categoryOf = new Map(plan.payees.map((p) => [p.id, p.categoryId]))
+  const payeePlanned = new Map<number, number>()
+  const categoryPlanned = new Map<number, number>()
+
+  for (const a of plan.allocations) {
+    const day = paydays.get(a.paydayId)
+    if (day) day.plannedCents += a.plannedCents
+    payeePlanned.set(a.payeeId, (payeePlanned.get(a.payeeId) ?? 0) + a.plannedCents)
+    const cat = categoryOf.get(a.payeeId)
+    if (cat !== undefined) categoryPlanned.set(cat, (categoryPlanned.get(cat) ?? 0) + a.plannedCents)
+  }
+
+  for (const day of paydays.values()) day.leftCents = day.incomeCents - day.plannedCents
+
+  const incomeCents = sumCents([...paydays.values()].map((d) => d.incomeCents))
+  const plannedCents = sumCents([...paydays.values()].map((d) => d.plannedCents))
+  return {
+    paydays,
+    payeePlanned,
+    categoryPlanned,
+    month: { incomeCents, plannedCents, leftCents: incomeCents - plannedCents },
+  }
+}
+
+type PaydayRef = { id: number; date: ISODate }
+
+/**
+ * Which paydays should fund a monthly bill: the ones on or before its due day.
+ * If none are (e.g. due the 1st, likely next month's bill), use them all.
+ */
+export function fundingPaydays<P extends PaydayRef>(paydays: P[], dueDay: number | null): P[] {
+  if (!dueDay) return paydays
+  const before = paydays.filter((p) => Number(p.date.slice(8, 10)) <= dueDay)
+  return before.length ? before : paydays
+}
+
+/**
+ * Plan amounts from each payee's typical amount, for payees that have
+ * nothing planned yet this month (never overwrites).
+ */
+export function fillFromDefaults(
+  payees: Payee[],
+  paydays: PaydayRef[],
+  alreadyPlanned: ReadonlySet<number>,
+): AllocationWrite[] {
+  if (!paydays.length) return []
+  const writes: AllocationWrite[] = []
+  for (const payee of payees) {
+    if (payee.archived || payee.defaultAmountCents <= 0 || alreadyPlanned.has(payee.id)) continue
+    if (payee.defaultMode === 'per_payday') {
+      for (const p of paydays) writes.push({ paydayId: p.id, payeeId: payee.id, plannedCents: payee.defaultAmountCents })
+    } else {
+      const targets = fundingPaydays(paydays, payee.dueDay)
+      splitEvenly(payee.defaultAmountCents, targets.length).forEach((cents, i) =>
+        writes.push({ paydayId: targets[i].id, payeeId: payee.id, plannedCents: cents }),
+      )
+    }
+  }
+  return writes.filter((w) => w.plannedCents !== 0)
+}
+
+/**
+ * Copy last month's plan onto this month's paydays by position
+ * (1st payday -> 1st payday, ...). When the payday counts differ:
+ * - fewer paydays now: monthly bills fold the extra into the last payday,
+ *   per-payday items drop it.
+ * - more paydays now: per-payday items repeat (their typical amount, or the
+ *   last value), monthly bills get nothing extra.
+ */
+export function copyPlan(
+  previous: { paydayIds: number[]; allocations: Pick<PlanAllocation, 'paydayId' | 'payeeId' | 'plannedCents'>[] },
+  currentPaydayIds: number[],
+  payees: Payee[],
+): AllocationWrite[] {
+  const m = currentPaydayIds.length
+  const n = previous.paydayIds.length
+  if (!m || !n) return []
+
+  const position = new Map(previous.paydayIds.map((id, i) => [id, i]))
+  const payeeById = new Map(payees.map((p) => [p.id, p]))
+  const byPayee = new Map<number, number[]>()
+  for (const a of previous.allocations) {
+    const i = position.get(a.paydayId)
+    if (i === undefined || !a.plannedCents) continue
+    const values = byPayee.get(a.payeeId) ?? new Array<number>(n).fill(0)
+    values[i] += a.plannedCents
+    byPayee.set(a.payeeId, values)
+  }
+
+  const writes: AllocationWrite[] = []
+  for (const [payeeId, prev] of byPayee) {
+    const payee = payeeById.get(payeeId)
+    if (!payee || payee.archived) continue
+    const perPayday = payee.defaultMode === 'per_payday'
+    const next = new Array<number>(m).fill(0)
+    for (let i = 0; i < Math.min(n, m); i++) next[i] = prev[i]
+    if (n > m && !perPayday) next[m - 1] += sumCents(prev.slice(m))
+    if (m > n && perPayday) {
+      const repeat = payee.defaultAmountCents || prev[n - 1]
+      for (let i = n; i < m; i++) next[i] = repeat
+    }
+    next.forEach((cents, i) => {
+      if (cents) writes.push({ paydayId: currentPaydayIds[i], payeeId, plannedCents: cents })
+    })
+  }
+  return writes
+}
+
+/** Spread one amount over the chosen paydays; every other payday gets 0. */
+export function splitAcross(totalCents: number, chosen: number[], allPaydayIds: number[], payeeId: number) {
+  // Keep payday order so leftover cents land on the earliest payday.
+  const ordered = allPaydayIds.filter((id) => chosen.includes(id))
+  const parts = splitEvenly(totalCents, ordered.length)
+  const amount = new Map(ordered.map((id, i) => [id, parts[i]]))
+  return allPaydayIds.map((paydayId) => ({ paydayId, payeeId, plannedCents: amount.get(paydayId) ?? 0 }))
+}
+
+/** Rough monthly cost of a payee: per-payday amounts count ~4.33 times (52 weeks / 12). */
+export function typicalMonthlyCents(p: Pick<Payee, 'defaultAmountCents' | 'defaultMode'>) {
+  return p.defaultMode === 'per_payday' ? Math.round((p.defaultAmountCents * 52) / 12) : p.defaultAmountCents
+}

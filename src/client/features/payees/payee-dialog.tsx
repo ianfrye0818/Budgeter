@@ -15,8 +15,9 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { accountHooks } from '@/features/accounts/api'
-import type { Category, Payee } from '@shared/types'
+import type { Category, DefaultMode, Payee } from '@shared/types'
 
 import { categoryHooks, payeeHooks } from './api'
 
@@ -71,6 +72,7 @@ function PayeeForm({
     String(payee?.categoryId ?? defaultCategoryId ?? categories.find((c) => !c.archived)?.id ?? ''),
   )
   const [amount, setAmount] = useState<number | null>(payee?.defaultAmountCents ?? null)
+  const [mode, setMode] = useState<DefaultMode>(payee?.defaultMode ?? 'monthly')
   const [dueDay, setDueDay] = useState(payee?.dueDay ? String(payee.dueDay) : '')
   const [accountId, setAccountId] = useState(payee?.defaultAccountId ? String(payee.defaultAccountId) : NONE)
   const [isFund, setIsFund] = useState(payee?.isFund ?? false)
@@ -87,6 +89,7 @@ function PayeeForm({
       name,
       categoryId: Number(categoryId),
       defaultAmountCents: amount ?? 0,
+      defaultMode: mode,
       dueDay: dueDayNumber,
       defaultAccountId: accountId === NONE ? null : Number(accountId),
       isFund,
@@ -155,11 +158,35 @@ function PayeeForm({
         </div>
 
         <div className="grid gap-2">
-          <Label htmlFor="payee-amount">Typical monthly amount</Label>
+          <Label htmlFor="payee-amount">Typical amount</Label>
           <MoneyInput id="payee-amount" value={amount} onChange={setAmount} placeholder="0" />
         </div>
 
         <div className="grid gap-2">
+          <Label>Amount is</Label>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            className="w-full"
+            value={mode}
+            onValueChange={(v) => v && setMode(v as DefaultMode)}
+          >
+            <ToggleGroupItem value="monthly" className="flex-1">
+              Per month
+            </ToggleGroupItem>
+            <ToggleGroupItem value="per_payday" className="flex-1">
+              Per payday
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+
+        <p className="-mt-2 text-xs text-muted-foreground sm:col-span-2">
+          {mode === 'monthly'
+            ? 'Split across the paydays before the due day (like rent or a car payment).'
+            : 'The same amount comes out of every payday (like groceries or gas).'}
+        </p>
+
+        <div className="grid gap-2 sm:col-span-2">
           <Label htmlFor="payee-due">Due day of month</Label>
           <Input
             id="payee-due"

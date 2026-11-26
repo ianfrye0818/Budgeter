@@ -33,6 +33,7 @@ import { accountHooks } from '@/features/accounts/api'
 import { moveId } from '@/lib/crud'
 import { ordinal } from '@/lib/format'
 import { formatCents, sumCents } from '@shared/money'
+import { typicalMonthlyCents } from '@shared/planning'
 import type { Category, Payee } from '@shared/types'
 
 import { categoryHooks, payeeHooks } from './api'
@@ -68,7 +69,7 @@ export function PayeesPage() {
   const payeesIn = (categoryId: number) =>
     allPayees.filter((p) => p.categoryId === categoryId && (showArchived || !p.archived))
 
-  const monthlyTotal = sumCents(allPayees.filter((p) => !p.archived).map((p) => p.defaultAmountCents))
+  const monthlyTotal = sumCents(allPayees.filter((p) => !p.archived).map(typicalMonthlyCents))
   const isLoading = categoriesQuery.isLoading || payeesQuery.isLoading
 
   return (
@@ -90,7 +91,7 @@ export function PayeesPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="text-sm text-muted-foreground">
-          Typical month: <span className="font-medium text-foreground tabular-nums">{formatCents(monthlyTotal)}</span>
+          Typical month: <span title="Per-payday amounts are counted about 4.33 times a month" className="font-medium text-foreground tabular-nums">{formatCents(monthlyTotal)}</span>
         </div>
         {archivedCount > 0 && (
           <div className="flex items-center gap-2">
@@ -123,7 +124,7 @@ export function PayeesPage() {
         <div className="space-y-4">
           {categories.map((category, catIndex) => {
             const payees = payeesIn(category.id)
-            const subtotal = sumCents(payees.filter((p) => !p.archived).map((p) => p.defaultAmountCents))
+            const subtotal = sumCents(payees.filter((p) => !p.archived).map(typicalMonthlyCents))
             return (
               <Card key={category.id} className="gap-0 py-0">
                 <CardHeader className="border-b py-3!">
@@ -221,7 +222,12 @@ export function PayeesPage() {
                         </div>
                         <div className="text-right text-sm tabular-nums">
                           {payee.defaultAmountCents ? (
-                            formatCents(payee.defaultAmountCents)
+                            <>
+                              {formatCents(payee.defaultAmountCents)}
+                              <span className="text-xs text-muted-foreground">
+                                {payee.defaultMode === 'per_payday' ? '/payday' : '/mo'}
+                              </span>
+                            </>
                           ) : (
                             <span className="text-muted-foreground">—</span>
                           )}

@@ -5,7 +5,7 @@
 import { z } from 'zod'
 
 import { isValidISODate } from './dates'
-import { ACCOUNT_TYPES, FREQUENCIES } from './types'
+import { ACCOUNT_TYPES, DEFAULT_MODES, FREQUENCIES } from './types'
 
 const name = z.string().trim().min(1, 'Name is required').max(80)
 const cents = z.number().int()
@@ -44,6 +44,7 @@ export const payeeCreate = z.object({
   name,
   defaultAccountId: z.number().int().positive().nullable().optional(),
   defaultAmountCents: cents.min(0).optional(),
+  defaultMode: z.enum(DEFAULT_MODES).optional(),
   dueDay: z.number().int().min(1).max(31).nullable().optional(),
   isFund: z.boolean().optional(),
   fundOpeningCents: cents.optional(),
@@ -73,3 +74,46 @@ export type IncomeSourceUpdate = z.input<typeof incomeSourceUpdate>
 // Reordering any list: ids in their new order.
 export const reorder = z.object({ ids: z.array(z.number().int().positive()).min(1) })
 export type Reorder = z.input<typeof reorder>
+
+// Months & plan
+export const monthCreate = z.object({
+  /** How to fill the new month's plan. */
+  fill: z.enum(['empty', 'defaults', 'copy']).default('empty'),
+})
+export type MonthCreate = z.input<typeof monthCreate>
+
+export const monthUpdate = z.object({ notes: optionalText })
+export type MonthUpdate = z.input<typeof monthUpdate>
+
+export const paydayCreate = z.object({ date: isoDate })
+export type PaydayCreate = z.input<typeof paydayCreate>
+
+export const paydayUpdate = z.object({ notes: optionalText })
+export type PaydayUpdate = z.input<typeof paydayUpdate>
+
+export const incomeUpsert = z.object({
+  expectedCents: cents.optional(),
+  actualCents: cents.nullable().optional(),
+})
+export type IncomeUpsert = z.input<typeof incomeUpsert>
+
+export const allocationUpsert = z.object({
+  plannedCents: cents.optional(),
+  actualCents: cents.nullable().optional(),
+  accountId: z.number().int().positive().nullable().optional(),
+  note: optionalText.optional(),
+})
+export type AllocationUpsert = z.input<typeof allocationUpsert>
+
+export const allocationBatch = z.object({
+  writes: z
+    .array(
+      z.object({
+        paydayId: z.number().int().positive(),
+        payeeId: z.number().int().positive(),
+        plannedCents: cents,
+      }),
+    )
+    .max(2000),
+})
+export type AllocationBatch = z.input<typeof allocationBatch>

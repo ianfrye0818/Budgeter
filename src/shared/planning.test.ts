@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  allocationActual,
+  copyPlan,
+  fillFromDefaults,
+  fundingPaydays,
+  splitAcross,
+  summarizePlan,
+} from './planning'
+import type { Payee, PlanAllocation, PlanPayday } from './types'
+
+const payee = (id: number, over: Partial<Payee> = {}): Payee => ({
+  id,
+  categoryId: 1,
+  name: `P${id}`,
+  defaultAccountId: null,
+  defaultAmountCents: 0,
+  defaultMode: 'monthly',
+  dueDay: null,
+  isFund: false,
+  fundOpeningCents: 0,
+  fundOpeningDate: null,
+  notes: null,
+  sortOrder: 0,
+  archived: false,
+  ...over,
+})
+
+const alloc = (paydayId: number, payeeId: number, plannedCents: number, over: Partial<PlanAllocation> = {}): PlanAllocation => ({
+  paydayId,
+  payeeId,
+  plannedCents,
+  actualCents: null,
+  accountId: null,
+  note: null,
+  txnCents: 0,
+  txnCount: 0,
+  ...over,
+})
+
+// November 2026 from the spreadsheet
+const nov: PlanPayday[] = [
+  { id: 1, date: '2026-11-06', notes: null, income: [{ incomeSourceId: 1, expectedCents: 90000, actualCents: null }, { incomeSourceId: 2, expectedCents: 160000, actualCents: null }] },
+  { id: 2, date: '2026-11-13', notes: null, income: [{ incomeSourceId: 1, expectedCents: 90000, actualCents: 90000 }] },
+  { id: 3, date: '2026-11-20', notes: null, income: [{ incomeSourceId: 1, expectedCents: 90000, actualCents: null }, { incomeSourceId: 2, expectedCents: 160000, actualCents: null }] },
+  { id: 4, date: '2026-11-27', notes: null, income: [{ incomeSourceId: 1, expectedCents: 90000, actualCents: null }] },
+]
+const RENT = 10
+const GROCERIES = 11
+
+describe('summarizePlan', () => {
+  it('computes left to assign per payday and for the month', () => {
+    const payees = [payee(RENT, { categoryId: 7 }), payee(GROCERIES, { categoryId: 8 })]
+    const allocations = [alloc(1, RENT, 70000), alloc(3, RENT, 42000), ...[1, 2, 3, 4].map((d) => alloc(d, GROCERIES, 30000))]
+    const s = summarizePlan({ paydays: nov, allocations, payees })
+
+    expect(s.paydays.get(1)).toEqual({ incomeCents: 250000, actualIncomeCents: null, plannedCents: 100000, leftCents: 150000 })
+    expect(s.paydays.get(2)?.actualIncomeCents).toBe(90000)
+    expect(s.payeePlanned.get(RENT)).toBe(112000)
+    expect(s.categoryPlanned.get(8)).toBe(120000)
+    expect(s.month).toEqual({ incomeCents: 680000, plannedCents: 232000, leftCents: 448000 })
+  })
+})
+
+describe('allocationActual', () => {
+  it('prefers transactions over the quick entry', () => {
+    expect(allocationActual(alloc(1, 1, 0, { actualCents: 500 }))).toBe(500)
+    expect(allocationActual(alloc(1, 1, 0, { actualCents: 500, txnCents: 725, txnCount: 2 }))).toBe(725)
+    expect(allocationActual(alloc(1, 1, 0))).toBeNull()
+  })
+})
+
+describe('fundingPaydays', () => {
+  it('uses paydays on or before the due day, else all of them', () => {
+    expect(fundingPaydays(nov, 20).map((p) => p.id)).toEqual([1, 2, 3])
+    expect(fundingPaydays(nov, 1).map((p) => p.id)).toEqual([1, 2, 3, 4])
+    expect(fundingPaydays(nov, null).map((p) => p.id)).toEqual([1, 2, 3, 4])
+  })
+})
+
+describe('fillFromDefaults', () => {
+  it('splits monthly bills and repeats per-payday amounts, skipping planned payees', () => {
+    const payees = [
+      payee(RENT, { defaultAmountCents: 112000, dueDay: 13 }),
+      payee(GROCERIES, { defaultAmountCents: 30000, defaultMode: 'per_payday' }),
+      payee(12, { defaultAmountCents: 11800 }), // already planned
+      payee(13, { defaultAmountCents: 5000, archived: true }),
+      payee(14), // no default
+    ]
+    const writes = fillFromDefaults(payees, nov, new Set([12]))
+    expect(writes.filter((w) => w.payeeId === RENT)).toEqual([
+      { paydayId: 1, payeeId: RENT, plannedCents: 56000 },
+      { paydayId: 2, payeeId: RENT, plannedCents: 56000 },
+    ])
+    expect(writes.filter((w) => w.payeeId === GROCERIES).map((w) => w.plannedCents)).toEqual([30000, 30000, 30000, 30000])
+    expect(writes.some((w) => [12, 13, 14].includes(w.payeeId))).toBe(false)
+  })
+})
+
+describe('copyPlan', () => {
+  const payees = [payee(RENT), payee(GROCERIES, { defaultMode: 'per_payday', defaultAmountCents: 30000 })]
+  const octIds = [101, 102, 103, 104, 105] // October has 5 paydays
+  const octAllocs = [
+    alloc(101, RENT, 70000),
+    alloc(103, RENT, 42000),
+    alloc(105, RENT, 1000),
+    ...octIds.map((id) => alloc(id, GROCERIES, 30000)),
+  ]
+
+  it('maps by position and folds extra monthly amounts into the last payday', () => {
+    const writes = copyPlan({ paydayIds: octIds, allocations: octAllocs }, [1, 2, 3, 4], payees)
+    expect(writes.filter((w) => w.payeeId === RENT)).toEqual([
+      { paydayId: 1, payeeId: RENT, plannedCents: 70000 },
+      { paydayId: 3, payeeId: RENT, plannedCents: 42000 },
+      { paydayId: 4, payeeId: RENT, plannedCents: 1000 },
+    ])
+    // per-payday groceries: 4 x 300, the 5th is dropped
+    expect(writes.filter((w) => w.payeeId === GROCERIES)).toHaveLength(4)
+  })
+
+  it('repeats per-payday items into an extra payday', () => {
+    const fourIds = [1, 2, 3, 4]
+    const novAllocs = [alloc(1, RENT, 70000), ...fourIds.map((id) => alloc(id, GROCERIES, 30000))]
+    const writes = copyPlan({ paydayIds: fourIds, allocations: novAllocs }, octIds, payees)
+    expect(writes.filter((w) => w.payeeId === GROCERIES).map((w) => w.paydayId)).toEqual(octIds)
+    expect(writes.filter((w) => w.payeeId === RENT)).toEqual([{ paydayId: 101, payeeId: RENT, plannedCents: 70000 }])
+  })
+
+  it('skips archived payees', () => {
+    const writes = copyPlan({ paydayIds: [1], allocations: [alloc(1, RENT, 5)] }, [9], [payee(RENT, { archived: true })])
+    expect(writes).toEqual([])
+  })
+})
+
+describe('splitAcross', () => {
+  it('spreads over chosen paydays in payday order and zeroes the rest', () => {
+    expect(splitAcross(112001, [3, 1], [1, 2, 3, 4], RENT)).toEqual([
+      { paydayId: 1, payeeId: RENT, plannedCents: 56001 },
+      { paydayId: 2, payeeId: RENT, plannedCents: 0 },
+      { paydayId: 3, payeeId: RENT, plannedCents: 56000 },
+      { paydayId: 4, payeeId: RENT, plannedCents: 0 },
+    ])
+  })
+})

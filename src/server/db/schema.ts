@@ -56,8 +56,12 @@ export const payees = sqliteTable(
     defaultAccountId: integer('default_account_id').references(() => accounts.id, {
       onDelete: 'set null',
     }),
-    /** Typical amount per month, used by "fill from defaults". */
+    /** Typical amount, used by "fill from defaults". Per month or per payday (see defaultMode). */
     defaultAmountCents: integer('default_amount_cents').notNull().default(0),
+    /** 'monthly' = split one amount across paydays (rent); 'per_payday' = same amount every payday (groceries). */
+    defaultMode: text('default_mode', { enum: ['monthly', 'per_payday'] })
+      .notNull()
+      .default('monthly'),
     /** Day of month the bill is due (1-31), used to decide which paydays fund it. */
     dueDay: integer('due_day'),
     /** Sinking fund: planned = contribution, actual = spending from the fund. */
