@@ -110,13 +110,15 @@ describe('/api/months', () => {
     expect((await t.put('/paydays/allocations', { writes: [{ paydayId: 999, payeeId: rent.id, plannedCents: 1 }] })).status).toBe(400)
   })
 
-  it('handles yearly bills when filling and copying', async () => {
+  it('handles bills due every few months when filling and copying', async () => {
     const { t, rent } = await setup()
     const cat = (await t.get<Category[]>('/categories')).body[0]
-    expect((await t.post('/payees', { categoryId: cat.id, name: 'No month', defaultMode: 'yearly' })).status).toBe(400)
+    expect((await t.post('/payees', { categoryId: cat.id, name: 'No month', defaultMode: 'periodic' })).status).toBe(400)
+    expect((await t.post('/payees', { categoryId: cat.id, name: 'Odd', defaultMode: 'periodic', dueMonth: 1, intervalMonths: 5 })).status).toBe(400)
     const taxes = (
-      await t.post<Payee>('/payees', { categoryId: cat.id, name: 'Car Taxes', defaultMode: 'yearly', defaultAmountCents: 60000, dueMonth: 11, dueDay: 15, yearlyPlan: 'lump' })
+      await t.post<Payee>('/payees', { categoryId: cat.id, name: 'Car Taxes', defaultMode: 'periodic', defaultAmountCents: 60000, dueMonth: 11, dueDay: 15, billPlan: 'lump' })
     ).body
+    expect(taxes.intervalMonths).toBe(12)
     expect((await t.patch(`/payees/${taxes.id}`, { dueMonth: null })).status).toBe(400)
 
     const oct = summarizePlan((await t.post<MonthPlan>('/months/2026-10', { fill: 'defaults' })).body)

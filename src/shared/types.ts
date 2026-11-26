@@ -16,13 +16,17 @@ export type Account = {
   archived: boolean
 }
 
-export const DEFAULT_MODES = ['monthly', 'per_payday', 'yearly'] as const
-/** 'monthly' = one amount split across paydays; 'per_payday' = same amount every payday; 'yearly' = an annual bill. */
+export const DEFAULT_MODES = ['monthly', 'per_payday', 'periodic'] as const
+/** 'monthly' = one amount split across paydays; 'per_payday' = same amount every payday; 'periodic' = due every N months. */
 export type DefaultMode = (typeof DEFAULT_MODES)[number]
 
-export const YEARLY_PLANS = ['save', 'lump'] as const
-/** Yearly bills: 'save' = 1/12 every month into a fund; 'lump' = the whole amount in the month it's due. */
-export type YearlyPlan = (typeof YEARLY_PLANS)[number]
+/** How often a periodic bill comes due. All divide 12, so the due months repeat every year. */
+export const BILL_INTERVALS = [3, 4, 6, 12] as const
+export type BillInterval = (typeof BILL_INTERVALS)[number]
+
+export const BILL_PLANS = ['save', 'lump'] as const
+/** Periodic bills: 'save' = amount/interval every month into a fund; 'lump' = the whole amount in the months it's due. */
+export type BillPlan = (typeof BILL_PLANS)[number]
 
 export type Category = {
   id: number
@@ -39,9 +43,11 @@ export type Payee = {
   defaultAmountCents: number
   defaultMode: DefaultMode
   dueDay: number | null
-  /** Yearly bills only: month it's due, 1-12. */
+  /** Periodic bills: every how many months. */
+  intervalMonths: number
+  /** Periodic bills: one month it's due, 1-12 (it repeats every intervalMonths). */
   dueMonth: number | null
-  yearlyPlan: YearlyPlan
+  billPlan: BillPlan
   isFund: boolean
   fundOpeningCents: number
   fundOpeningDate: ISODate | null

@@ -4,8 +4,10 @@ import {
   allocationActual,
   copyPlan,
   fillFromDefaults,
+  dueMonthsOf,
   fundingPaydays,
-  nextYearlyDue,
+  isDueMonth,
+  nextDueDate,
   plannedByAccount,
   splitAcross,
   summarizeActuals,
@@ -23,7 +25,8 @@ const payee = (id: number, over: Partial<Payee> = {}): Payee => ({
   defaultMode: 'monthly',
   dueDay: null,
   dueMonth: null,
-  yearlyPlan: 'save',
+  intervalMonths: 12,
+  billPlan: 'save',
   isFund: false,
   fundOpeningCents: 0,
   fundOpeningDate: null,
@@ -204,23 +207,28 @@ describe('summarizeActuals', () => {
   })
 })
 
-describe('yearly bills', () => {
-  const carTaxes = payee(20, { defaultMode: 'yearly', defaultAmountCents: 60000, dueMonth: 11, dueDay: 15, yearlyPlan: 'lump' })
-  const amazon = payee(21, { defaultMode: 'yearly', defaultAmountCents: 13900, dueMonth: 3, yearlyPlan: 'save', isFund: true })
+describe('bills due every few months', () => {
+  const carTaxes = payee(20, { defaultMode: 'periodic', defaultAmountCents: 60000, dueMonth: 11, dueDay: 15, billPlan: 'lump' })
+  const amazon = payee(21, { defaultMode: 'periodic', defaultAmountCents: 13900, dueMonth: 3, billPlan: 'save', isFund: true })
+  const insurance = payee(22, { defaultMode: 'periodic', intervalMonths: 6, defaultAmountCents: 48000, dueMonth: 5, dueDay: 20, billPlan: 'lump' })
+  const every4 = { dueMonth: 3, intervalMonths: 4 }
 
-  it('plans a lump-sum bill only in its due month, before the due day', () => {
+  it('plans a lump-sum bill only in its due months, before the due day', () => {
     expect(fillFromDefaults([carTaxes], nov, new Set())).toEqual([
       { paydayId: 1, payeeId: 20, plannedCents: 30000 },
       { paydayId: 2, payeeId: 20, plannedCents: 30000 },
     ])
-    const dec = [{ id: 9, date: '2026-12-04' }]
-    expect(fillFromDefaults([carTaxes], dec, new Set())).toEqual([])
+    expect(fillFromDefaults([carTaxes], [{ id: 9, date: '2026-12-04' }], new Set())).toEqual([])
+    // every 6 months from May -> also due in November
+    expect(fillFromDefaults([insurance], nov, new Set()).map((w) => w.plannedCents)).toEqual([16000, 16000, 16000])
+    expect(fillFromDefaults([insurance], [{ id: 9, date: '2026-12-04' }], new Set())).toEqual([])
   })
 
-  it('saves a twelfth every month for a save-up bill', () => {
+  it('saves an even share every month for a save-up bill', () => {
     const writes = fillFromDefaults([amazon], nov, new Set())
     expect(writes.map((w) => w.plannedCents)).toEqual([290, 290, 289, 289]) // 139.00 / 12 = 11.58, extra cents first
-    expect(writes.reduce((s, w) => s + w.plannedCents, 0)).toBe(1158)
+    const sixMonthly = fillFromDefaults([{ ...insurance, billPlan: 'save' }], nov, new Set())
+    expect(sixMonthly.reduce((s, w) => s + w.plannedCents, 0)).toBe(8000) // $480 / 6
   })
 
   it('never copies a lump-sum bill into the next month', () => {
@@ -232,11 +240,21 @@ describe('yearly bills', () => {
     expect(writes).toEqual([{ paydayId: 5, payeeId: 21, plannedCents: 290 }])
   })
 
-  it('counts a twelfth toward a typical month and finds the next due date', () => {
+  it('knows which months a bill is due and when it is next due', () => {
+    expect(dueMonthsOf(every4)).toEqual([3, 7, 11])
+    expect(dueMonthsOf({ dueMonth: 11, intervalMonths: 3 })).toEqual([2, 5, 8, 11])
+    expect(isDueMonth(every4, 7)).toBe(true)
+    expect(isDueMonth(every4, 8)).toBe(false)
+    expect(nextDueDate(carTaxes, '2026-11-26')).toBe('2027-11-15')
+    expect(nextDueDate(carTaxes, '2026-11-10')).toBe('2026-11-15')
+    expect(nextDueDate(insurance, '2026-11-26')).toBe('2027-05-20')
+    expect(nextDueDate({ ...every4, dueDay: 31 }, '2026-12-01')).toBe('2027-03-31')
+    expect(nextDueDate({ dueMonth: 2, intervalMonths: 12, dueDay: 31 }, '2027-01-01')).toBe('2027-02-28')
+    expect(nextDueDate({ dueMonth: null, intervalMonths: 12, dueDay: 1 }, '2027-01-01')).toBeNull()
+  })
+
+  it('counts its share toward a typical month', () => {
     expect(typicalMonthlyCents(carTaxes)).toBe(5000)
-    expect(nextYearlyDue(carTaxes, '2026-11-26')).toBe('2027-11-15')
-    expect(nextYearlyDue(carTaxes, '2026-11-10')).toBe('2026-11-15')
-    expect(nextYearlyDue({ dueMonth: 2, dueDay: 31 }, '2027-01-01')).toBe('2027-02-28')
-    expect(nextYearlyDue({ dueMonth: null, dueDay: 1 }, '2027-01-01')).toBeNull()
+    expect(typicalMonthlyCents(insurance)).toBe(8000)
   })
 })

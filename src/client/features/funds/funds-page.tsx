@@ -15,7 +15,7 @@ import { PayeeDialog } from '@/features/payees/payee-dialog'
 import { cn } from '@/lib/utils'
 import { currentMonth, formatDate, formatMonth, todayISO } from '@shared/dates'
 import { formatCents, sumCents } from '@shared/money'
-import { nextYearlyDue } from '@shared/planning'
+import { nextDueDate } from '@shared/planning'
 import type { Fund, Payee } from '@shared/types'
 
 import { useFunds } from './api'
@@ -79,9 +79,9 @@ export function FundsPage() {
 }
 
 function FundCard({ fund, payee, onEdit }: { fund: Fund; payee?: Payee; onEdit: () => void }) {
-  // Yearly bills saved up month by month have a target: the bill amount by its due date.
-  const goal = payee?.defaultMode === 'yearly' && payee.defaultAmountCents > 0 ? payee.defaultAmountCents : null
-  const due = payee ? nextYearlyDue(payee, todayISO()) : null
+  // Periodic bills saved up month by month have a target: the bill amount by its next due date.
+  const goal = payee?.defaultMode === 'periodic' && payee.defaultAmountCents > 0 ? payee.defaultAmountCents : null
+  const due = goal && payee ? nextDueDate(payee, todayISO()) : null
   const thisMonth = fund.months.find((m) => m.month === currentMonth())
   const recent = [...fund.months].reverse().slice(0, 6)
   const negative = fund.balanceCents < 0

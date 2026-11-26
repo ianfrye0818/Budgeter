@@ -20,15 +20,15 @@ export function payeeRoutes(db: DB) {
     c.json(db.select().from(payees).orderBy(asc(payees.sortOrder), asc(payees.name)).all()),
   )
 
-  /** A yearly bill has to say which month it's due. */
-  function assertYearly(p: { defaultMode?: string; dueMonth?: number | null }) {
-    if (p.defaultMode === 'yearly' && !p.dueMonth) badRequest('Pick the month this yearly bill is due')
+  /** A bill due every few months has to say which month it's (first) due. */
+  function assertPeriodic(p: { defaultMode?: string; dueMonth?: number | null }) {
+    if (p.defaultMode === 'periodic' && !p.dueMonth) badRequest('Pick a month this bill is due')
   }
 
   r.post('/', async (c) => {
     const input = await body(c, payeeCreate)
     assertCategory(input.categoryId)
-    assertYearly(input)
+    assertPeriodic(input)
     const sortOrder = input.sortOrder ?? countRows(db, payees)
     const row = db.insert(payees).values({ ...input, sortOrder }).returning().get()
     return c.json(row, 201)
@@ -40,7 +40,7 @@ export function payeeRoutes(db: DB) {
     assertCategory(input.categoryId)
     const existing = db.select().from(payees).where(eq(payees.id, id)).get()
     if (!existing) notFound('Payee')
-    assertYearly({ ...existing, ...input })
+    assertPeriodic({ ...existing, ...input })
     return c.json(db.update(payees).set(input).where(eq(payees.id, id)).returning().get())
   })
 

@@ -10,11 +10,22 @@ export function plural(n: number, word: string, pluralWord = `${word}s`) {
   return `${n} ${n === 1 ? word : pluralWord}`
 }
 
-/** When a payee is due, in words: "Due the 15th", or "Due Mar 15" for yearly bills. */
-export function dueLabel(p: { defaultMode: string; dueMonth: number | null; dueDay: number | null }) {
-  if (p.defaultMode === 'yearly' && p.dueMonth) {
-    const month = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(Date.UTC(2026, p.dueMonth - 1, 1))
-    return `Due ${month}${p.dueDay ? ` ${p.dueDay}` : ''}`
+const shortMonth = (m: number) =>
+  new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(Date.UTC(2026, m - 1, 1))
+
+type Schedule = { defaultMode: string; intervalMonths: number; dueMonth: number | null; dueDay: number | null }
+
+/** Suffix after an amount: "/mo", "/payday", "/yr", " every 6 mo". */
+export function amountSuffix(p: Pick<Schedule, 'defaultMode' | 'intervalMonths'>) {
+  if (p.defaultMode === 'per_payday') return '/payday'
+  if (p.defaultMode === 'periodic') return p.intervalMonths === 12 ? '/yr' : ` every ${p.intervalMonths} mo`
+  return '/mo'
+}
+
+/** When a payee is due, in words: "Due the 15th", "Due Mar 15", or "Due Mar, Jul, Nov 15". */
+export function dueLabel(p: Schedule, dueMonths: number[]) {
+  if (p.defaultMode === 'periodic' && dueMonths.length) {
+    return `Due ${dueMonths.map(shortMonth).join(', ')}${p.dueDay ? ` ${p.dueDay}` : ''}`
   }
   return p.dueDay ? `Due the ${ordinal(p.dueDay)}` : null
 }

@@ -60,15 +60,22 @@ export const payees = sqliteTable(
     defaultAmountCents: integer('default_amount_cents').notNull().default(0),
     /**
      * 'monthly' = split one amount across paydays (rent); 'per_payday' = same
-     * amount every payday (groceries); 'yearly' = an annual amount (car taxes).
+     * amount every payday (groceries); 'periodic' = due every N months
+     * (car taxes yearly, auto insurance every 6 months).
      */
-    defaultMode: text('default_mode', { enum: ['monthly', 'per_payday', 'yearly'] })
+    defaultMode: text('default_mode', { enum: ['monthly', 'per_payday', 'periodic'] })
       .notNull()
       .default('monthly'),
-    /** Yearly bills: month it's due (1-12). Day comes from dueDay. */
+    /** Periodic bills: how often, in months (3, 4, 6 or 12). */
+    intervalMonths: integer('interval_months').notNull().default(12),
+    /** Periodic bills: one month it's due (1-12); it repeats every intervalMonths. Day comes from dueDay. */
     dueMonth: integer('due_month'),
-    /** Yearly bills: 'save' = set aside 1/12 each month (a sinking fund); 'lump' = plan it all in the due month. */
-    yearlyPlan: text('yearly_plan', { enum: ['save', 'lump'] })
+    /**
+     * Periodic bills: 'save' = set aside amount/interval each month (a sinking
+     * fund); 'lump' = plan it all in the months it's due. (Column predates
+     * 'periodic', hence the name.)
+     */
+    billPlan: text('yearly_plan', { enum: ['save', 'lump'] })
       .notNull()
       .default('save'),
     /** Day of month the bill is due (1-31), used to decide which paydays fund it. */
