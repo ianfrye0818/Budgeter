@@ -332,3 +332,21 @@ export function summarizeActuals(plan: Pick<MonthPlan, 'paydays' | 'allocations'
     },
   }
 }
+
+/**
+ * What a payee's setup says this month should get, or null if it has no
+ * typical amount. Used to warn when the plan comes up short.
+ */
+export function expectedForMonth(
+  p: Pick<Payee, 'defaultAmountCents' | 'defaultMode' | 'intervalMonths' | 'dueMonth' | 'billPlan' | 'archived'>,
+  paydayCount: number,
+  month: number,
+): number | null {
+  if (p.archived || p.defaultAmountCents <= 0) return null
+  if (p.defaultMode === 'per_payday') return p.defaultAmountCents * paydayCount
+  if (p.defaultMode === 'periodic') {
+    if (p.billPlan === 'save') return Math.round(p.defaultAmountCents / p.intervalMonths)
+    return isDueMonth(p, month) ? p.defaultAmountCents : null
+  }
+  return p.defaultAmountCents
+}

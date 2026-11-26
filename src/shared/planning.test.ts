@@ -5,6 +5,7 @@ import {
   copyPlan,
   fillFromDefaults,
   dueMonthsOf,
+  expectedForMonth,
   fundingPaydays,
   isDueMonth,
   nextDueDate,
@@ -256,5 +257,21 @@ describe('bills due every few months', () => {
   it('counts its share toward a typical month', () => {
     expect(typicalMonthlyCents(carTaxes)).toBe(5000)
     expect(typicalMonthlyCents(insurance)).toBe(8000)
+  })
+})
+
+describe('expectedForMonth', () => {
+  it('follows each kind of payee setup', () => {
+    expect(expectedForMonth(payee(1, { defaultAmountCents: 112000 }), 4, 11)).toBe(112000)
+    expect(expectedForMonth(payee(1, { defaultAmountCents: 30000, defaultMode: 'per_payday' }), 5, 10)).toBe(150000)
+    const sixMonthly = payee(1, { defaultMode: 'periodic', intervalMonths: 6, defaultAmountCents: 48000, dueMonth: 5 })
+    expect(expectedForMonth(sixMonthly, 4, 11)).toBe(8000) // saving $80 a month
+    expect(expectedForMonth({ ...sixMonthly, billPlan: 'lump' }, 4, 11)).toBe(48000) // due in Nov
+    expect(expectedForMonth({ ...sixMonthly, billPlan: 'lump' }, 4, 12)).toBeNull() // not due in Dec
+  })
+
+  it('has no expectation without a typical amount, or when archived', () => {
+    expect(expectedForMonth(payee(1), 4, 11)).toBeNull()
+    expect(expectedForMonth(payee(1, { defaultAmountCents: 500, archived: true }), 4, 11)).toBeNull()
   })
 })

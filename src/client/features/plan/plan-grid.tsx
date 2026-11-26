@@ -6,7 +6,7 @@ import { plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { formatDate, todayISO } from '@shared/dates'
 import { formatCents, formatPlain } from '@shared/money'
-import { allocationActual, allocKey, summarizeActuals, summarizePlan } from '@shared/planning'
+import { allocationActual, allocKey, expectedForMonth, summarizeActuals, summarizePlan } from '@shared/planning'
 import type { MonthPlan, Payee, PlanAllocation } from '@shared/types'
 
 import { useUpsertAllocation } from './api'
@@ -14,6 +14,7 @@ import { AssignRestPopover } from './assign-rest-popover'
 import type { CellRef } from './cell-details-dialog'
 import { IncomePopover } from './income-popover'
 import { LeftBadge, VarianceBadge } from './left-badge'
+import { ShortfallWarning } from './shortfall-warning'
 
 export type GridMode = 'plan' | 'actual'
 
@@ -65,6 +66,8 @@ export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, 
   // Highlight the payday we're currently living on (latest one on/before today).
   const today = todayISO()
   const currentPaydayId = [...plan.paydays].reverse().find((p) => p.date <= today && today.slice(0, 7) === month)?.id
+
+  const monthNumber = Number(month.slice(5, 7))
 
   const colClass = (paydayId: number) => cn(paydayId === currentPaydayId && 'bg-primary/[0.03] dark:bg-primary/[0.05]')
   const grid = `plan-${mode}`
@@ -197,6 +200,9 @@ export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, 
                 const row = rowOf.get(payee.id) ?? 0
                 const plannedTotal = summary.payeePlanned.get(payee.id) ?? 0
                 const actualTotal = actuals.payeeActual.get(payee.id)
+                // Planned less than the payee's setup expects for this month?
+                const expected = expectedForMonth(payee, plan.paydays.length, monthNumber)
+                const short = expected !== null && plannedTotal < expected
                 return (
                   <tr key={payee.id} className="group/row hover:bg-grid-hover">
                     <th
@@ -304,10 +310,22 @@ export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, 
                             <div className="text-[11px] text-muted-foreground">of {formatPlain(plannedTotal)}</div>
                           )}
                         </div>
-                      ) : plannedTotal ? (
-                        <span className="font-medium">{formatPlain(plannedTotal)}</span>
                       ) : (
-                        <span className="text-muted-foreground/50">—</span>
+                        <div className="flex items-center justify-end gap-1.5">
+                          {short && (
+                            <ShortfallWarning
+                              payee={payee}
+                              planned={plannedTotal}
+                              expected={expected}
+                              paydayCount={plan.paydays.length}
+                            />
+                          )}
+                          {plannedTotal ? (
+                            <span className="font-medium">{formatPlain(plannedTotal)}</span>
+                          ) : (
+                            <span className="text-muted-foreground/50">—</span>
+                          )}
+                        </div>
                       )}
                     </td>
                   </tr>
