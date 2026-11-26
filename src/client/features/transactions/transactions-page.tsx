@@ -161,7 +161,14 @@ export function TransactionsPage() {
                         <TableCell className="text-muted-foreground">
                           {t.accountId ? accountName.get(t.accountId) : '—'}
                         </TableCell>
-                        <TableCell className="max-w-64 truncate text-muted-foreground">{t.memo}</TableCell>
+                        <TableCell className="max-w-64 text-muted-foreground">
+                          <div className="truncate">{t.memo}</div>
+                          {t.sourceCategory && (
+                            <div className="truncate text-xs" title="Category in Quicken">
+                              Quicken: {t.sourceCategory}
+                            </div>
+                          )}
+                        </TableCell>
                         <TableCell className={cn('text-right font-medium tabular-nums', t.amountCents < 0 && 'text-success')}>
                           {formatCents(t.amountCents)}
                         </TableCell>

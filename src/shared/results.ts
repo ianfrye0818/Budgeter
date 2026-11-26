@@ -88,3 +88,37 @@ export function accountResults(plan: MonthPlan, transactions: Pick<Transaction, 
     .filter((r) => r.plannedCents || r.actualCents)
     .sort((x, y) => (x.accountId === null ? 1 : y.accountId === null ? -1 : y.plannedCents - x.plannedCents))
 }
+
+export type UnplannedPayee = {
+  payeeId: number
+  actualCents: number
+  /** Transactions grouped by the source category they were imported with (null = typed in). */
+  groups: { category: string | null; cents: number; transactions: Transaction[] }[]
+  /** Part of the actual typed straight into the plan (no transaction behind it). */
+  quickCents: number
+}
+
+/**
+ * Spending on payees with nothing planned this month: where money went that
+ * the plan didn't cover (e.g. the Quicken catch-all), biggest first.
+ */
+export function unplannedSpending(plan: MonthPlan, monthTransactions: Transaction[]) {
+  const planned = summarizePlan(plan).payeePlanned
+  const actual = summarizeActuals(plan).payeeActual
+  const payees: UnplannedPayee[] = []
+
+  for (const [payeeId, actualCents] of actual) {
+    if ((planned.get(payeeId) ?? 0) !== 0 || actualCents === 0) continue
+    const txns = monthTransactions.filter((t) => t.payeeId === payeeId)
+    const byCategory = new Map<string | null, Transaction[]>()
+    for (const t of txns) byCategory.set(t.sourceCategory, [...(byCategory.get(t.sourceCategory) ?? []), t])
+    const groups = [...byCategory.entries()]
+      .map(([category, list]) => ({ category, cents: list.reduce((s, t) => s + t.amountCents, 0), transactions: list }))
+      .sort((a, b) => b.cents - a.cents)
+    const txnCents = txns.reduce((s, t) => s + t.amountCents, 0)
+    payees.push({ payeeId, actualCents, groups, quickCents: actualCents - txnCents })
+  }
+
+  payees.sort((a, b) => b.actualCents - a.actualCents)
+  return { totalCents: payees.reduce((s, p) => s + p.actualCents, 0), payees }
+}

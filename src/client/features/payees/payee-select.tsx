@@ -9,12 +9,14 @@ export function PayeeSelect({
   onChange,
   id,
   allLabel,
+  placeholder = 'Choose a payee…',
   className,
 }: {
   value: number | undefined
   onChange: (payeeId: number | undefined) => void
   id?: string
   allLabel?: string
+  placeholder?: string
   className?: string
 }) {
   const { data: categories = [] } = categoryHooks.useList()
@@ -27,7 +29,7 @@ export function PayeeSelect({
       onValueChange={(v) => onChange(v === ALL ? undefined : Number(v))}
     >
       <SelectTrigger id={id} className={cn('w-full', className)}>
-        <SelectValue placeholder="Choose a payee…" />
+        <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
         {allLabel && <SelectItem value={ALL}>{allLabel}</SelectItem>}

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, CircleAlert, CircleCheck, Download, FileText, Upload } from 'lucide-react'
+import { ChevronDown, CircleAlert, CircleCheck, Download, FileText, Plus, Upload } from 'lucide-react'
 import { useMemo, useRef, useState, type DragEvent } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { categoryHooks, payeeHooks } from '@/features/payees/api'
+import { PayeeSelect } from '@/features/payees/payee-select'
 import { api } from '@/lib/api'
 import { plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -44,6 +46,13 @@ export function QuickenImport() {
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [showFormat, setShowFormat] = useState(false)
+  // Catch-all payee for spending in unmapped categories (remembered on the server).
+  const [fallback, setFallback] = useState<number | null>(null)
+  const { data: allPayees = [] } = payeeHooks.useList()
+  const { data: allCategories = [] } = categoryHooks.useList()
+  const createCategory = categoryHooks.useCreate()
+  const createPayee = payeeHooks.useCreate()
+  const fallbackName = allPayees.find((p) => p.id === fallback)?.name
 
   async function choose(file: File | undefined) {
     if (!file) return
@@ -57,6 +66,7 @@ export function QuickenImport() {
       setPreview(p)
       setCategoryMap(Object.fromEntries(p.categories.map((c) => [c.key, c.rule ?? c.suggestion])))
       setPayeeMap(Object.fromEntries(p.payees.map((x) => [x.key, x.rule ?? x.suggestion])))
+      setFallback(p.fallbackPayeeId)
       // Open the exceptions list if there's anything already in it.
       setShowPayees(p.payees.some((x) => x.rule || x.suggestion))
     } catch (e) {
@@ -82,6 +92,19 @@ export function QuickenImport() {
     )
   }, [preview, payeeFilter])
 
+  /** One click: an "Unplanned" category with an "Unbudgeted spending" payee, set as the catch-all. */
+  async function createCatchAll() {
+    try {
+      const category =
+        allCategories.find((c) => /unplanned/i.test(c.name)) ?? (await createCategory.mutateAsync({ name: 'Unplanned' }))
+      const payee = await createPayee.mutateAsync({ categoryId: category.id, name: 'Unbudgeted spending' })
+      setFallback(payee.id)
+      toast.success('Created “Unbudgeted spending” in the Unplanned category')
+    } catch {
+      // the mutation cache already showed the error
+    }
+  }
+
   async function runImport() {
     if (!preview || !csv) return
     // Send every category mapping, and payee exceptions that changed (or are new).
@@ -97,7 +120,7 @@ export function QuickenImport() {
     }
     setBusy(true)
     try {
-      const r = await api.post<ActualsResult>('/actuals-import/apply', { csv, rules })
+      const r = await api.post<ActualsResult>('/actuals-import/apply', { csv, rules, fallbackPayeeId: fallback })
       setResult(r)
       await qc.invalidateQueries()
       toast.success('Actuals imported')
@@ -280,7 +303,9 @@ export function QuickenImport() {
                               : suggested
                                 ? 'Suggested'
                                 : !value
-                                  ? 'New'
+                                  ? fallback
+                                    ? 'New · spending goes to the catch-all'
+                                    : 'New'
                                   : 'Changed'}
                         </div>
                       </TableCell>
@@ -300,6 +325,29 @@ export function QuickenImport() {
                 })}
               </TableBody>
             </Table>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Anything not mapped</CardTitle>
+              <CardDescription>
+                Spending in categories you haven’t mapped goes here instead of being left out, so your totals still match
+                Quicken. Unmapped deposits are always skipped.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-wrap items-center gap-3">
+              <PayeeSelect
+                value={fallback ?? undefined}
+                onChange={(id) => setFallback(id ?? null)}
+                allLabel="Skip it (don’t count it)"
+                className="w-72"
+              />
+              {!allPayees.some((p) => /unbudgeted|unplanned/i.test(p.name)) && (
+                <Button variant="outline" onClick={createCatchAll} disabled={createPayee.isPending || createCategory.isPending}>
+                  <Plus /> Create “Unbudgeted spending”
+                </Button>
+              )}
+            </CardContent>
           </Card>
 
           <Card className="gap-0 py-0">
@@ -367,8 +415,10 @@ export function QuickenImport() {
 
           <div className="flex flex-wrap items-center justify-end gap-3">
             {unmapped.length > 0 && (
-              <span className="text-sm text-warning">
-                {plural(unmappedRows, 'row')} in unmapped categories will be skipped
+              <span className={cn('text-sm', fallback ? 'text-muted-foreground' : 'text-warning')}>
+                {fallback
+                  ? `Spending in ${plural(unmapped.length, 'unmapped category', 'unmapped categories')} goes to ${fallbackName}`
+                  : `${plural(unmappedRows, 'row')} in unmapped categories will be skipped`}
               </span>
             )}
             <Button onClick={runImport} disabled={busy}>
@@ -391,6 +441,13 @@ export function QuickenImport() {
               {result.transactionsReplaced > 0 && ` (replacing ${result.transactionsReplaced} from an earlier import)`} ·{' '}
               {plural(result.incomeUpdated, 'paycheck')} recorded as pay received · {result.ignored} ignored
             </p>
+            {result.fallbackRows > 0 && (
+              <p>
+                {formatCents(result.fallbackCents)} from {plural(result.fallbackRows, 'unmapped row')} went to{' '}
+                <span className="font-medium">{fallbackName ?? 'the catch-all'}</span> ({result.fallbackCategories.join(', ')}). Map
+                those categories next time, or review them under Unplanned spending in Results.
+              </p>
+            )}
             {result.unmapped > 0 && <p className="text-warning">{plural(result.unmapped, 'row')} skipped because they weren’t mapped.</p>}
             {result.skipped.length > 0 && (
               <p className="text-warning">

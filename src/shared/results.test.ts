@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { accountResults, categoryResults, overBudget } from './results'
-import type { MonthPlan, Payee, PlanAllocation } from './types'
+import { accountResults, categoryResults, overBudget, unplannedSpending } from './results'
+import type { MonthPlan, Payee, PlanAllocation, Transaction } from './types'
 
 const payee = (id: number, categoryId: number, defaultAccountId: number | null = null): Payee => ({
   id,
@@ -86,5 +86,46 @@ describe('accountResults', () => {
       { accountId: 300, plannedCents: 0, actualCents: 1500 },
       { accountId: 400, plannedCents: 0, actualCents: 4210 },
     ])
+  })
+})
+
+describe('unplannedSpending', () => {
+  const txn = (id: number, payeeId: number, amountCents: number, sourceCategory: string | null): Transaction => ({
+    id,
+    date: '2026-11-10',
+    paydayId: 1,
+    paydayDate: '2026-11-06',
+    payeeId,
+    accountId: null,
+    amountCents,
+    memo: null,
+    sourceCategory,
+  })
+
+  it('lists spending on payees with nothing planned, grouped by source category', () => {
+    const unbudgeted = 40
+    const withCatchAll: MonthPlan = {
+      ...plan,
+      payees: [...plan.payees, payee(unbudgeted, 2)],
+      allocations: [
+        ...plan.allocations,
+        alloc(1, unbudgeted, 0, { txnCents: 4200 + 1549 + 1000, txnCount: 3 }),
+        alloc(2, unbudgeted, 0, { actualCents: 300 }), // typed in on the plan
+      ],
+    }
+    const txns = [txn(1, unbudgeted, 4200, 'Shopping:Clothing'), txn(2, unbudgeted, 1549, 'Entertainment'), txn(3, unbudgeted, 1000, 'Shopping:Clothing'), txn(4, 11, 999, 'Food')]
+    const r = unplannedSpending(withCatchAll, txns)
+    // payee 12 (unplanned $15 typed in) and the catch-all; planned payees are excluded
+    expect(r.payees.map((p) => [p.payeeId, p.actualCents])).toEqual([
+      [unbudgeted, 7049],
+      [12, 1500],
+    ])
+    expect(r.totalCents).toBe(7049 + 1500)
+    const catchAll = r.payees[0]
+    expect(catchAll.groups.map((g) => [g.category, g.cents, g.transactions.length])).toEqual([
+      ['Shopping:Clothing', 5200, 2],
+      ['Entertainment', 1549, 1],
+    ])
+    expect(catchAll.quickCents).toBe(300)
   })
 })

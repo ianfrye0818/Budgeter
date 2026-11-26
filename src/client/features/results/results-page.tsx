@@ -21,6 +21,8 @@ import { summarizeActuals, summarizePlan } from '@shared/planning'
 import { accountResults, categoryResults, overBudget, type PayeeResult } from '@shared/results'
 import type { MonthPlan } from '@shared/types'
 
+import { UnplannedCard } from './unplanned-card'
+
 /** /results/:month — how the month came out, plan vs actual. */
 export function ResultsPage() {
   const params = useParams()
@@ -247,6 +249,8 @@ function Results({ plan }: { plan: MonthPlan }) {
           </Table>
         </Card>
       </div>
+
+      <UnplannedCard plan={plan} transactions={transactions} />
 
       {over.length > 0 && (
         <Card>
