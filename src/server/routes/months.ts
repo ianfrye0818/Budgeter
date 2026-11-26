@@ -30,11 +30,8 @@ export function monthRoutes(db: DB) {
 
   r.get('/', (c) => c.json(listMonths(db)))
 
-  // The full plan for the grid. 404 means "not started yet".
-  r.get('/:ym/plan', (c) => {
-    const plan = loadPlan(db, monthParam(c))
-    return plan ? c.json(plan) : notFound('Month')
-  })
+  // The full plan for the grid. `null` means the month hasn't been started yet.
+  r.get('/:ym/plan', (c) => c.json(loadPlan(db, monthParam(c))))
 
   // Start a month: paydays come from the active pay schedules.
   r.post('/:ym', async (c) => {

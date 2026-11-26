@@ -26,6 +26,9 @@
     --color-border: var(--border);
     --color-destructive: var(--destructive);
     --color-success: var(--success);
+    /* Opaque row tints for grids (sticky cells can't be translucent). */
+    --color-grid-group: color-mix(in oklab, var(--muted) 70%, var(--card));
+    --color-grid-hover: color-mix(in oklab, var(--muted) 45%, var(--card));
     --color-warning: var(--warning);
     --color-accent-foreground: var(--accent-foreground);
     --color-accent: var(--accent);

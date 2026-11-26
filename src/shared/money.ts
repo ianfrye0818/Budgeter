@@ -16,6 +16,13 @@ export function formatCents(cents: number, opts: { whole?: boolean; signed?: boo
   return opts.signed && cents > 0 ? `+${text}` : text
 }
 
+const plain = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** 123456 -> "1,234.56" (no currency sign), for dense grids. */
+export function formatPlain(cents: number) {
+  return plain.format(cents / 100)
+}
+
 /** 123456 -> "1234.56", for putting a value into an edit field. 0 -> "". */
 export function centsToInput(cents: number | null | undefined) {
   if (!cents) return ''

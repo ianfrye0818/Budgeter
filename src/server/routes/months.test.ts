@@ -17,7 +17,7 @@ async function setup() {
 describe('/api/months', () => {
   it('creates a month with paydays and income from the schedules', async () => {
     const { t } = await setup()
-    expect((await t.get('/months/2026-11/plan')).status).toBe(404)
+    expect(await t.get('/months/2026-11/plan')).toEqual({ status: 200, body: null })
 
     const res = await t.post<MonthPlan>('/months/2026-11', {})
     expect(res.status).toBe(201)
