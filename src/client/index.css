@@ -150,3 +150,14 @@
     @apply font-sans;
     }
 }
+/* Mac desktop app: the window has an inset title bar, so leave room for the
+   traffic-light buttons and let the top bar drag the window. */
+.electron-mac [data-slot="sidebar-header"] {
+  padding-top: 2.5rem;
+}
+.electron-mac .app-titlebar {
+  -webkit-app-region: drag;
+}
+.electron-mac .app-titlebar :is(button, a, input, [role="button"]) {
+  -webkit-app-region: no-drag;
+}

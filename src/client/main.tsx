@@ -10,6 +10,11 @@ import { queryClient } from '@/lib/query-client'
 import { router } from '@/router'
 import './index.css'
 
+// Running inside the Mac desktop app (Electron adds itself to the user agent).
+if (/Electron/.test(navigator.userAgent) && /Mac/.test(navigator.platform)) {
+  document.documentElement.classList.add('electron-mac')
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
