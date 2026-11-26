@@ -12,11 +12,20 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { accountHooks } from '@/features/accounts/api'
+import { accountHooks, groupAccountsByType } from '@/features/accounts/api'
 import type { Category, DefaultMode, Payee } from '@shared/types'
 
 import { categoryHooks, payeeHooks } from './api'
@@ -101,8 +110,10 @@ function PayeeForm({
     else create.mutate(input, { onSuccess: onDone })
   }
 
-  const activeAccounts = accounts.filter((a) => !a.archived || String(a.id) === accountId)
-  const activeCategories = categories.filter((c) => !c.archived || String(c.id) === categoryId)
+  const accountGroups = groupAccountsByType(accounts.filter((a) => !a.archived || String(a.id) === accountId))
+  const activeCategories = categories
+    .filter((c) => !c.archived || String(c.id) === categoryId)
+    .sort((a, b) => a.name.localeCompare(b.name))
 
   return (
     <form onSubmit={submit} className="grid gap-5">
@@ -148,10 +159,16 @@ function PayeeForm({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={NONE}>No default account</SelectItem>
-              {activeAccounts.map((a) => (
-                <SelectItem key={a.id} value={String(a.id)}>
-                  {a.name}
-                </SelectItem>
+              {accountGroups.map((g) => (
+                <SelectGroup key={g.type}>
+                  <SelectSeparator />
+                  <SelectLabel>{g.label}</SelectLabel>
+                  {g.accounts.map((a) => (
+                    <SelectItem key={a.id} value={String(a.id)}>
+                      {a.name}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
               ))}
             </SelectContent>
           </Select>
