@@ -6,9 +6,11 @@ import { cn } from '@/lib/utils'
 import { formatDate, todayISO } from '@shared/dates'
 import { formatCents, formatPlain } from '@shared/money'
 import { allocKey, summarizePlan } from '@shared/planning'
-import type { MonthPlan, Payee } from '@shared/types'
+import type { MonthPlan, Payee, PlanAllocation } from '@shared/types'
 
 import { useUpsertAllocation } from './api'
+import { AssignRestPopover } from './assign-rest-popover'
+import type { CellRef } from './cell-details-dialog'
 import { IncomePopover } from './income-popover'
 import { LeftBadge } from './left-badge'
 
@@ -20,19 +22,22 @@ type Props = {
   renderPayeeActions?: (payee: Payee) => ReactNode
   /** Extra content in each payday's header (payday actions). */
   renderPaydayActions?: (paydayId: number) => ReactNode
+  /** Right-click on a cell: account override and note. */
+  onCellDetails?: (cell: CellRef) => void
 }
 
 /** Payee rows × payday columns. Each payday column should end at $0 left. */
-export function PlanGrid({ plan, renderPayeeActions, renderPaydayActions }: Props) {
+export function PlanGrid({ plan, renderPayeeActions, renderPaydayActions, onCellDetails }: Props) {
   const month = plan.month.id
   const upsert = useUpsertAllocation(month)
   const summary = useMemo(() => summarizePlan(plan), [plan])
 
-  const planned = useMemo(() => {
-    const m = new Map<string, number>()
-    for (const a of plan.allocations) m.set(allocKey(a.paydayId, a.payeeId), a.plannedCents)
+  const byKey = useMemo(() => {
+    const m = new Map<string, PlanAllocation>()
+    for (const a of plan.allocations) m.set(allocKey(a.paydayId, a.payeeId), a)
     return m
   }, [plan.allocations])
+  const plannedAt = (paydayId: number, payeeId: number) => byKey.get(allocKey(paydayId, payeeId))?.plannedCents ?? 0
 
   // Categories in order, each with its payees; empty categories are hidden.
   const groups = useMemo(
@@ -95,11 +100,22 @@ export function PlanGrid({ plan, renderPayeeActions, renderPaydayActions }: Prop
             <th className="sticky left-0 z-30 border-b-2 bg-card px-4 py-2 text-left font-normal text-muted-foreground">
               Left to assign
             </th>
-            {plan.paydays.map((p) => (
-              <td key={p.id} className={cn('border-b-2 px-2 py-2 text-right', colClass(p.id))}>
-                <LeftBadge cents={summary.paydays.get(p.id)?.leftCents ?? 0} />
-              </td>
-            ))}
+            {plan.paydays.map((p) => {
+              const left = summary.paydays.get(p.id)?.leftCents ?? 0
+              return (
+                <td key={p.id} className={cn('border-b-2 px-2 py-2 text-right', colClass(p.id))}>
+                  {left === 0 ? (
+                    <LeftBadge cents={0} />
+                  ) : (
+                    <AssignRestPopover plan={plan} paydayId={p.id} leftCents={left}>
+                      <button type="button" className="rounded-full" aria-label={`Zero ${formatDate(p.date)}`}>
+                        <LeftBadge cents={left} className="cursor-pointer hover:brightness-110" />
+                      </button>
+                    </AssignRestPopover>
+                  )}
+                </td>
+              )
+            })}
             <td className="border-b-2 border-l px-4 py-2 text-right">
               <LeftBadge cents={summary.month.leftCents} />
             </td>
@@ -117,7 +133,7 @@ export function PlanGrid({ plan, renderPayeeActions, renderPaydayActions }: Prop
                   {category.name}
                 </th>
                 {plan.paydays.map((p) => {
-                  const sub = payees.reduce((s, payee) => s + (planned.get(allocKey(p.id, payee.id)) ?? 0), 0)
+                  const sub = payees.reduce((s, payee) => s + plannedAt(p.id, payee.id), 0)
                   return (
                     <td key={p.id} className="border-b px-4 py-1.5 text-right text-xs text-muted-foreground tabular-nums">
                       {sub ? formatPlain(sub) : ''}
@@ -145,20 +161,39 @@ export function PlanGrid({ plan, renderPayeeActions, renderPaydayActions }: Prop
                         <span className="ml-auto">{renderPayeeActions?.(payee)}</span>
                       </div>
                     </th>
-                    {plan.paydays.map((p, col) => (
-                      <td key={p.id} className={cn('border-b px-1 py-0.5', colClass(p.id))}>
-                        <GridCell
-                          grid={GRID}
-                          row={row}
-                          col={col}
-                          value={planned.get(allocKey(p.id, payee.id)) ?? 0}
-                          ariaLabel={`${payee.name} on ${formatDate(p.date)}`}
-                          onCommit={(cents) =>
-                            upsert.mutate({ paydayId: p.id, payeeId: payee.id, plannedCents: cents ?? 0 })
-                          }
-                        />
-                      </td>
-                    ))}
+                    {plan.paydays.map((p, col) => {
+                      const alloc = byKey.get(allocKey(p.id, payee.id))
+                      const flagged = !!(alloc?.note || alloc?.accountId)
+                      return (
+                        <td
+                          key={p.id}
+                          className={cn('relative border-b px-1 py-0.5', colClass(p.id))}
+                          onContextMenu={(e) => {
+                            if (!onCellDetails) return
+                            e.preventDefault()
+                            onCellDetails({ paydayId: p.id, payeeId: payee.id })
+                          }}
+                        >
+                          {flagged && (
+                            <span
+                              className="pointer-events-none absolute top-1 right-1 size-1.5 rounded-full bg-primary/70"
+                              aria-hidden
+                            />
+                          )}
+                          <GridCell
+                            grid={GRID}
+                            row={row}
+                            col={col}
+                            value={alloc?.plannedCents ?? 0}
+                            title={alloc?.note ?? undefined}
+                            ariaLabel={`${payee.name} on ${formatDate(p.date)}`}
+                            onCommit={(cents) =>
+                              upsert.mutate({ paydayId: p.id, payeeId: payee.id, plannedCents: cents ?? 0 })
+                            }
+                          />
+                        </td>
+                      )
+                    })}
                     <td className="border-b border-l px-4 py-0.5 text-right font-medium tabular-nums">
                       {total ? formatPlain(total) : <span className="text-muted-foreground/50">—</span>}
                     </td>

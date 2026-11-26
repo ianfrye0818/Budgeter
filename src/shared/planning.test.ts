@@ -5,6 +5,7 @@ import {
   copyPlan,
   fillFromDefaults,
   fundingPaydays,
+  plannedByAccount,
   splitAcross,
   summarizePlan,
 } from './planning'
@@ -141,5 +142,28 @@ describe('splitAcross', () => {
       { paydayId: 3, payeeId: RENT, plannedCents: 56000 },
       { paydayId: 4, payeeId: RENT, plannedCents: 0 },
     ])
+  })
+})
+
+describe('plannedByAccount', () => {
+  it('groups by allocation account, then payee default, then unassigned', () => {
+    const payees = [payee(RENT, { defaultAccountId: 1 }), payee(GROCERIES, { defaultAccountId: 2 }), payee(12)]
+    const allocations = [
+      alloc(1, RENT, 70000),
+      alloc(3, RENT, 42000, { accountId: 3 }), // paid from a different account this time
+      alloc(1, GROCERIES, 30000),
+      alloc(2, GROCERIES, 30000),
+      alloc(1, 12, 1000),
+      alloc(2, 12, 0), // ignored
+    ]
+    const groups = plannedByAccount({ allocations, payees })
+    expect(groups.map((g) => [g.accountId, g.totalCents])).toEqual([
+      [1, 70000],
+      [2, 60000],
+      [3, 42000],
+      [null, 1000],
+    ])
+    expect(groups[1].byPayday.get(2)).toBe(30000)
+    expect(groups[0].payees).toEqual([{ payeeId: RENT, totalCents: 70000 }])
   })
 })

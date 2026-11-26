@@ -164,3 +164,40 @@ export function splitAcross(totalCents: number, chosen: number[], allPaydayIds: 
 export function typicalMonthlyCents(p: Pick<Payee, 'defaultAmountCents' | 'defaultMode'>) {
   return p.defaultMode === 'per_payday' ? Math.round((p.defaultAmountCents * 52) / 12) : p.defaultAmountCents
 }
+
+export type AccountPlan = {
+  /** null = no account set on the payee or the allocation. */
+  accountId: number | null
+  totalCents: number
+  byPayday: Map<number, number>
+  payees: { payeeId: number; totalCents: number }[]
+}
+
+/**
+ * Planned money grouped by the account it gets paid from (the spreadsheet's
+ * Bill / Amount / Account panel). An allocation's own account wins over the
+ * payee's default.
+ */
+export function plannedByAccount(plan: Pick<MonthPlan, 'allocations' | 'payees'>): AccountPlan[] {
+  const payeeById = new Map(plan.payees.map((p) => [p.id, p]))
+  const groups = new Map<number | null, AccountPlan & { payeeTotals: Map<number, number> }>()
+  for (const a of plan.allocations) {
+    if (!a.plannedCents) continue
+    const accountId = a.accountId ?? payeeById.get(a.payeeId)?.defaultAccountId ?? null
+    const g =
+      groups.get(accountId) ??
+      ({ accountId, totalCents: 0, byPayday: new Map(), payees: [], payeeTotals: new Map() } as AccountPlan & {
+        payeeTotals: Map<number, number>
+      })
+    g.totalCents += a.plannedCents
+    g.byPayday.set(a.paydayId, (g.byPayday.get(a.paydayId) ?? 0) + a.plannedCents)
+    g.payeeTotals.set(a.payeeId, (g.payeeTotals.get(a.payeeId) ?? 0) + a.plannedCents)
+    groups.set(accountId, g)
+  }
+  return [...groups.values()]
+    .map(({ payeeTotals, ...g }) => ({
+      ...g,
+      payees: [...payeeTotals].map(([payeeId, totalCents]) => ({ payeeId, totalCents })).sort((x, y) => y.totalCents - x.totalCents),
+    }))
+    .sort((x, y) => (x.accountId === null ? 1 : y.accountId === null ? -1 : y.totalCents - x.totalCents))
+}
