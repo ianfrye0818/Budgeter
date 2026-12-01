@@ -263,6 +263,19 @@ export const importRules = sqliteTable(
   (t) => [uniqueIndex('import_rules_unique').on(t.source, t.kind, t.key)],
 )
 
+/** Each imported file, kept so its mappings can be adjusted and re-imported later. */
+export const importFiles = sqliteTable('import_files', {
+  id: id(),
+  source: text('source').notNull(), // 'quicken'
+  fileName: text('file_name').notNull(),
+  csv: text('csv').notNull(),
+  dateFrom: text('date_from').notNull(),
+  dateTo: text('date_to').notNull(),
+  rowCount: integer('row_count').notNull(),
+  transactionCount: integer('transaction_count').notNull(),
+  importedAt: createdAt(),
+})
+
 /** Simple key/value app settings. */
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),

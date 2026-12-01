@@ -1,9 +1,9 @@
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, desc, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 
 import { actualsApplyRequest, actualsPreviewRequest, rememberRule } from '@shared/schemas'
 import type { DB } from '../db'
-import { importRules, incomeSources, payees } from '../db/schema'
+import { importFiles, importRules, incomeSources, payees } from '../db/schema'
 import { applyActuals, previewActuals, ruleKey, saveRule } from '../services/actuals-import'
 import { badRequest, body, idParam, notFound } from './helpers'
 
@@ -20,9 +20,29 @@ export function actualsImportRoutes(db: DB) {
 
   // Save the mapping rules and import.
   r.post('/apply', async (c) => {
-    const { csv, rules, fallbackPayeeId } = await body(c, actualsApplyRequest)
-    const result = applyActuals(db, csv, rules, fallbackPayeeId)
+    const { csv, rules, fallbackPayeeId, fileName } = await body(c, actualsApplyRequest)
+    const result = applyActuals(db, csv, rules, fallbackPayeeId, fileName)
     return 'error' in result ? badRequest(result.error) : c.json(result)
+  })
+
+  // Files imported before, newest first (without their contents).
+  const fileSummary = {
+    id: importFiles.id,
+    fileName: importFiles.fileName,
+    dateFrom: importFiles.dateFrom,
+    dateTo: importFiles.dateTo,
+    rowCount: importFiles.rowCount,
+    transactionCount: importFiles.transactionCount,
+    importedAt: importFiles.importedAt,
+  }
+  r.get('/files', (c) =>
+    c.json(db.select(fileSummary).from(importFiles).orderBy(desc(importFiles.dateFrom), desc(importFiles.id)).all()),
+  )
+
+  // One file's contents, to re-open it and adjust its mappings.
+  r.get('/files/:id', (c) => {
+    const row = db.select().from(importFiles).where(eq(importFiles.id, idParam(c))).get()
+    return row ? c.json(row) : notFound('Import')
   })
 
   // Remembered rules, for reviewing or forgetting them.

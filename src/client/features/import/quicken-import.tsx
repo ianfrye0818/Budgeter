@@ -19,6 +19,7 @@ import { formatCents } from '@shared/money'
 import { STANDARD_COLUMNS, STANDARD_EXAMPLE } from '@shared/quicken'
 import type { ActualsPreview, ActualsResult, ImportRule, ImportTarget } from '@shared/types'
 
+import { PreviousImports } from './previous-imports'
 import { TargetSelect } from './target-select'
 
 const same = (a: ImportTarget | null, b: ImportTarget | null) =>
@@ -55,13 +56,16 @@ export function QuickenImport() {
   const fallbackName = allPayees.find((p) => p.id === fallback)?.name
 
   async function choose(file: File | undefined) {
-    if (!file) return
+    if (file) await load(await file.text(), file.name)
+  }
+
+  /** Read a file's mappings (also used to go back and adjust after importing). */
+  async function load(text: string, name: string) {
     setBusy(true)
     setResult(undefined)
     try {
-      const text = await file.text()
       const p = await api.post<ActualsPreview>('/actuals-import/preview', { csv: text })
-      setFileName(file.name)
+      setFileName(name)
       setCsv(text)
       setPreview(p)
       setCategoryMap(Object.fromEntries(p.categories.map((c) => [c.key, c.rule ?? c.suggestion])))
@@ -120,7 +124,7 @@ export function QuickenImport() {
     }
     setBusy(true)
     try {
-      const r = await api.post<ActualsResult>('/actuals-import/apply', { csv, rules, fallbackPayeeId: fallback })
+      const r = await api.post<ActualsResult>('/actuals-import/apply', { csv, rules, fallbackPayeeId: fallback, fileName })
       setResult(r)
       await qc.invalidateQueries()
       toast.success('Actuals imported')
@@ -213,6 +217,8 @@ export function QuickenImport() {
           </Button>
         </CardContent>
       </Card>
+
+      {(!preview || result) && <PreviousImports onOpen={load} disabled={busy} />}
 
       {preview && !result && (
         <>
@@ -366,7 +372,12 @@ export function QuickenImport() {
               </div>
               <ChevronDown className={cn('mt-1 size-4 transition-transform', showPayees && 'rotate-180')} />
             </button>
-            {showPayees && (
+            {showPayees && preview.payees.length === 0 && (
+              <p className="border-t px-6 py-4 text-sm text-muted-foreground">
+                This file has no payee names. Add the Payee column to your Quicken report to map payees one by one.
+              </p>
+            )}
+            {showPayees && preview.payees.length > 0 && (
               <div className="border-t">
                 <div className="px-6 py-3">
                   <Input
@@ -465,6 +476,11 @@ export function QuickenImport() {
             {lastMonth && (
               <Button asChild variant="outline">
                 <Link to={`/results/${lastMonth}`}>Results</Link>
+              </Button>
+            )}
+            {csv && fileName && (
+              <Button variant="outline" onClick={() => load(csv, fileName)} disabled={busy}>
+                Change mappings & re-import
               </Button>
             )}
             <Button variant="ghost" onClick={() => inputRef.current?.click()}>

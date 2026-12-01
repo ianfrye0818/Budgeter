@@ -256,6 +256,18 @@ export type ActualsPreview = {
   fallbackPayeeId: number | null
 }
 
+/** A file imported earlier (its CSV is fetched separately, to re-open it). */
+export type ImportFile = {
+  id: number
+  fileName: string
+  dateFrom: ISODate
+  dateTo: ISODate
+  rowCount: number
+  transactionCount: number
+  /** "YYYY-MM-DD HH:MM:SS" in UTC. */
+  importedAt: string
+}
+
 export type ActualsResult = {
   transactionsCreated: number
   transactionsReplaced: number

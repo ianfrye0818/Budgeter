@@ -18,7 +18,7 @@ import { nameKey } from '@shared/names'
 import { fingerprints, isTransferCategory, parseQuicken, type QuickenRow } from '@shared/quicken'
 import type { ActualsPreview, ActualsResult, ImportRule, ImportTarget } from '@shared/types'
 import type { DB } from '../db'
-import { accounts, importRules, incomeSources, months, paydayIncome, paydays, payees, settings, transactions } from '../db/schema'
+import { accounts, importFiles, importRules, incomeSources, months, paydayIncome, paydays, payees, settings, transactions } from '../db/schema'
 import { paydayForDate } from './plan'
 
 const SOURCE = 'quicken'
@@ -210,6 +210,7 @@ export function applyActuals(
   newRules: ImportRule[],
   /** Catch-all payee for unmapped spending: a payee id, null to turn it off, undefined to keep the saved one. */
   fallback?: number | null,
+  fileName?: string,
 ): ActualsResult | { error: string } {
   const parsed = parseQuicken(csv)
   if (parsed.error) return { error: parsed.error }
@@ -320,6 +321,25 @@ export function applyActuals(
         .onConflictDoUpdate({ target: [paydayIncome.paydayId, paydayIncome.incomeSourceId], set: { actualCents: e.cents } })
         .run()
       result.incomeUpdated++
+    }
+
+    // 5. Keep the file so its mappings can be changed and re-imported later.
+    if (span) {
+      // Earlier imports inside these dates were just replaced, so drop them from the list.
+      tx.delete(importFiles)
+        .where(and(eq(importFiles.source, SOURCE), gte(importFiles.dateFrom, span.from), lte(importFiles.dateTo, span.to)))
+        .run()
+      tx.insert(importFiles)
+        .values({
+          source: SOURCE,
+          fileName: fileName?.trim() || 'Quicken export.csv',
+          csv,
+          dateFrom: span.from,
+          dateTo: span.to,
+          rowCount: rows.length,
+          transactionCount: result.transactionsCreated,
+        })
+        .run()
     }
   })
   result.fallbackCategories = [...fallbackCategories].sort()

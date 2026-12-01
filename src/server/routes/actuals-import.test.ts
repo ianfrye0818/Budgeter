@@ -6,6 +6,7 @@ import type {
   ActualsPreview,
   ActualsResult,
   Category,
+  ImportFile,
   ImportRule,
   IncomeSource,
   MonthPlan,
@@ -166,6 +167,20 @@ describe('/api/actuals-import', () => {
     expect(rules.filter((r) => r.kind === 'category')).toMatchObject([{ target: 'ignore', targetId: null }])
     expect((await t.post('/actuals-import/rules', { kind: 'payee', label: 'Kroger', target: 'payee', targetId: 9999 })).status).toBe(400)
     expect((await t.post('/actuals-import/rules', { kind: 'payee', label: '!!', target: 'ignore', targetId: null })).status).toBe(400)
+  })
+
+  it('keeps each imported file so it can be re-opened, replacing ones for the same dates', async () => {
+    const { t } = await setup()
+    await t.post('/actuals-import/apply', { csv: CSV, rules: [], fileName: 'nov.csv' })
+    let files = (await t.get<ImportFile[]>('/actuals-import/files')).body
+    expect(files).toMatchObject([{ fileName: 'nov.csv', dateFrom: '2026-11-05', dateTo: '2026-12-02', rowCount: 10 }])
+    expect((await t.get<{ csv: string }>(`/actuals-import/files/${files[0].id}`)).body.csv).toBe(CSV)
+
+    // Re-importing the same dates (e.g. after changing mappings) replaces the entry.
+    await t.post('/actuals-import/apply', { csv: CSV, rules: [], fileName: 'nov.csv' })
+    files = (await t.get<ImportFile[]>('/actuals-import/files')).body
+    expect(files).toHaveLength(1)
+    expect((await t.get('/actuals-import/files/999')).status).toBe(404)
   })
 
   it('reports files it cannot read', async () => {
