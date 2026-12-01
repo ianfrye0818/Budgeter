@@ -25,6 +25,7 @@ export function transactionRoutes(db: DB) {
         amountCents: transactions.amountCents,
         memo: transactions.memo,
         sourceCategory: transactions.sourceCategory,
+        sourcePayee: transactions.sourcePayee,
       })
       .from(transactions)
       .innerJoin(paydays, eq(paydays.id, transactions.paydayId))

@@ -197,6 +197,8 @@ export const transactions = sqliteTable(
     externalId: text('external_id'),
     /** The source's category for the row (e.g. Quicken "Shopping:Clothing"), for review. */
     sourceCategory: text('source_category'),
+    /** The source's payee for the row (e.g. Quicken "Petco"), so a fix can become a rule. */
+    sourcePayee: text('source_payee'),
     createdAt: createdAt(),
   },
   (t) => [

@@ -177,6 +177,23 @@ export function previewActuals(db: DB, csv: string): ActualsPreview | { error: s
   }
 }
 
+/** Upsert one mapping rule ('clear' forgets it). */
+export function saveRule(db: Conn, r: ImportRule) {
+  const where = and(eq(importRules.source, SOURCE), eq(importRules.kind, r.kind), eq(importRules.key, r.key))
+  if (r.target === 'clear') return void db.delete(importRules).where(where).run()
+  db.insert(importRules)
+    .values({ source: SOURCE, ...r, target: r.target })
+    .onConflictDoUpdate({
+      target: [importRules.source, importRules.kind, importRules.key],
+      set: { label: r.label, target: r.target, targetId: r.targetId, updatedAt: new Date().toISOString() },
+    })
+    .run()
+}
+
+/** The rule key for a Quicken category or payee label (blank categories share one key). */
+export const ruleKey = (kind: ImportRule['kind'], label: string) =>
+  nameKey(label) || (kind === 'category' ? '(none)' : '')
+
 /** The payday whose pay a deposit on `date` is: the closest one within a week (any month). */
 function nearestPayday(db: Conn, date: ISODate) {
   const candidates = db
@@ -213,21 +230,7 @@ export function applyActuals(
 
   db.transaction((tx) => {
     // 1. Remember the rules ('clear' forgets one).
-    for (const r of newRules) {
-      if (r.target === 'clear') {
-        tx.delete(importRules)
-          .where(and(eq(importRules.source, SOURCE), eq(importRules.kind, r.kind), eq(importRules.key, r.key)))
-          .run()
-        continue
-      }
-      tx.insert(importRules)
-        .values({ source: SOURCE, ...r, target: r.target })
-        .onConflictDoUpdate({
-          target: [importRules.source, importRules.kind, importRules.key],
-          set: { label: r.label, target: r.target, targetId: r.targetId, updatedAt: new Date().toISOString() },
-        })
-        .run()
-    }
+    for (const r of newRules) saveRule(tx, r)
     if (fallback !== undefined) setFallbackPayeeId(tx, fallback)
     const fallbackPayeeId = getFallbackPayeeId(tx)
     const rules = savedRules(tx)
@@ -299,6 +302,7 @@ export function applyActuals(
           source: SOURCE,
           externalId: ids[i],
           sourceCategory: r.category || null,
+          sourcePayee: r.payee || null,
         })
         .run()
       result.transactionsCreated++

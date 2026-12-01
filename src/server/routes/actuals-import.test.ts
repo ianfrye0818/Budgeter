@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
 
 import { summarizeActuals } from '@shared/planning'
-import type { Account, ActualsPreview, ActualsResult, Category, IncomeSource, MonthPlan, Payee, Transaction } from '@shared/types'
+import type {
+  Account,
+  ActualsPreview,
+  ActualsResult,
+  Category,
+  ImportRule,
+  IncomeSource,
+  MonthPlan,
+  Payee,
+  Transaction,
+} from '@shared/types'
 import { createTestApp } from '../test-utils'
 
 const CSV = [
@@ -126,14 +136,36 @@ describe('/api/actuals-import', () => {
       unmapped: 1,
     })
     const txns = (await t.get<Transaction[]>(`/transactions?payeeId=${unbudgeted.id}`)).body
-    expect(txns.map((x) => [x.memo, x.sourceCategory, x.amountCents])).toEqual([
-      ['Old Navy', 'Shopping:Clothing', 4200],
-      ['Netflix', 'Entertainment', 1549],
+    expect(txns.map((x) => [x.memo, x.sourceCategory, x.sourcePayee, x.amountCents])).toEqual([
+      ['Old Navy', 'Shopping:Clothing', 'Old Navy', 4200],
+      ['Netflix', 'Entertainment', 'Netflix', 1549],
     ])
     // Remembered for next time; null turns it off
     expect((await t.post<ActualsPreview>('/actuals-import/preview', { csv })).body.fallbackPayeeId).toBe(unbudgeted.id)
     const off = (await t.post<ActualsResult>('/actuals-import/apply', { csv, rules: [], fallbackPayeeId: null })).body
     expect(off).toMatchObject({ fallbackRows: 0, unmapped: 3, transactionsCreated: 1 })
+  })
+
+  it('remembers a single mapping fixed after the import', async () => {
+    const { t, groceries, power } = await setup()
+    const csv = CSV.split('\n').slice(1).join('\n')
+
+    // "Always send Quicken Food:Groceries to Groceries" and "Only City Power" from Results.
+    const cat = await t.post<ImportRule & { id: number }>('/actuals-import/rules', { kind: 'category', label: 'Food:Groceries', target: 'payee', targetId: groceries.id })
+    expect(cat.status).toBe(201)
+    expect(cat.body).toMatchObject({ kind: 'category', label: 'Food:Groceries', target: 'payee', targetId: groceries.id })
+    await t.post('/actuals-import/rules', { kind: 'payee', label: 'City Power', target: 'payee', targetId: power.id })
+
+    const preview = (await t.post<ActualsPreview>('/actuals-import/preview', { csv })).body
+    expect(preview.categories.find((c) => c.label === 'Food:Groceries')!.rule).toEqual({ target: 'payee', targetId: groceries.id })
+    expect(preview.payees.find((p) => p.label === 'City Power')!.rule).toEqual({ target: 'payee', targetId: power.id })
+
+    // Saving again updates instead of duplicating; bad targets are refused.
+    await t.post('/actuals-import/rules', { kind: 'category', label: 'food: groceries', target: 'ignore', targetId: null })
+    const rules = (await t.get<ImportRule[]>('/actuals-import/rules')).body
+    expect(rules.filter((r) => r.kind === 'category')).toMatchObject([{ target: 'ignore', targetId: null }])
+    expect((await t.post('/actuals-import/rules', { kind: 'payee', label: 'Kroger', target: 'payee', targetId: 9999 })).status).toBe(400)
+    expect((await t.post('/actuals-import/rules', { kind: 'payee', label: '!!', target: 'ignore', targetId: null })).status).toBe(400)
   })
 
   it('reports files it cannot read', async () => {

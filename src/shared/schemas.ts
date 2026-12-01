@@ -177,6 +177,12 @@ export const importTarget = z.object({
   target: z.enum(['payee', 'income', 'ignore']),
   targetId: z.number().int().positive().nullable(),
 })
+/** Remember one mapping outside an import (e.g. "always send Quicken Pets:Vet here"). */
+export const rememberRule = importTarget.extend({
+  kind: z.enum(['category', 'payee']),
+  /** The Quicken category or payee as it appears; the key is derived from it. */
+  label: z.string().max(500),
+})
 export const actualsPreviewRequest = z.object({ csv: z.string().min(1).max(10_000_000) })
 export const actualsApplyRequest = z.object({
   csv: z.string().min(1).max(10_000_000),

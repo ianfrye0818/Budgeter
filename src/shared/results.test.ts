@@ -100,6 +100,7 @@ describe('unplannedSpending', () => {
     amountCents,
     memo: null,
     sourceCategory,
+    sourcePayee: null,
   })
 
   it('lists spending on payees with nothing planned, grouped by source category', () => {

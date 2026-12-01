@@ -1,10 +1,10 @@
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 
-import { actualsApplyRequest, actualsPreviewRequest } from '@shared/schemas'
+import { actualsApplyRequest, actualsPreviewRequest, rememberRule } from '@shared/schemas'
 import type { DB } from '../db'
-import { importRules } from '../db/schema'
-import { applyActuals, previewActuals } from '../services/actuals-import'
+import { importRules, incomeSources, payees } from '../db/schema'
+import { applyActuals, previewActuals, ruleKey, saveRule } from '../services/actuals-import'
 import { badRequest, body, idParam, notFound } from './helpers'
 
 /** /api/actuals-import — bring monthly actuals in from a Quicken CSV export. */
@@ -29,6 +29,25 @@ export function actualsImportRoutes(db: DB) {
   r.get('/rules', (c) =>
     c.json(db.select().from(importRules).orderBy(asc(importRules.kind), asc(importRules.label)).all()),
   )
+
+  // Remember one mapping for next time (used when fixing an import after the fact).
+  r.post('/rules', async (c) => {
+    const input = await body(c, rememberRule)
+    const key = ruleKey(input.kind, input.label)
+    if (!key) badRequest('That name has no letters or numbers to match on')
+    if (input.target !== 'ignore') {
+      const table = input.target === 'payee' ? payees : incomeSources
+      if (!input.targetId || !db.select().from(table).where(eq(table.id, input.targetId)).get()) {
+        badRequest(input.target === 'payee' ? 'Unknown payee' : 'Unknown paycheck')
+      }
+    }
+    const rule = { ...input, key, label: input.label || '(no category)', targetId: input.target === 'ignore' ? null : input.targetId }
+    saveRule(db, rule)
+    return c.json(
+      db.select().from(importRules).where(and(eq(importRules.kind, rule.kind), eq(importRules.key, key))).get(),
+      201,
+    )
+  })
 
   r.delete('/rules/:id', (c) => {
     const row = db.delete(importRules).where(eq(importRules.id, idParam(c))).returning().get()

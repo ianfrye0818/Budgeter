@@ -130,6 +130,8 @@ export type Transaction = {
   memo: string | null
   /** Category in the source it was imported from (e.g. Quicken), if any. */
   sourceCategory: string | null
+  /** Payee name in the source it was imported from, if any. */
+  sourcePayee: string | null
 }
 
 export type MonthTrend = {
