@@ -21,7 +21,8 @@
     "build:electron": "npm run build && node scripts/build-electron.mjs",
     "electron": "npm run build:electron && electron .",
     "app:dir": "npm run build:electron && electron-builder --mac --dir; npm rebuild better-sqlite3",
-    "app:dist": "npm run build:electron && electron-builder --mac; npm rebuild better-sqlite3"
+    "app:dist": "npm run build:electron && electron-builder --mac; npm rebuild better-sqlite3",
+    "build:server": "node scripts/build-server.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0"
