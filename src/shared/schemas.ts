@@ -1,0 +1,205 @@
+/**
+ * Request body validation, shared by the API (to validate) and the client
+ * (for types). Money fields are integer cents.
+ */
+import { z } from 'zod'
+
+import { isValidISODate } from './dates'
+import { ACCOUNT_TYPES, BILL_INTERVALS, BILL_PLANS, DEFAULT_MODES, FREQUENCIES } from './types'
+
+const name = z.string().trim().min(1, 'Name is required').max(80)
+const cents = z.number().int()
+export const isoDate = z.string().refine(isValidISODate, 'Expected a YYYY-MM-DD date')
+const optionalText = z
+  .string()
+  .trim()
+  .max(1000)
+  .nullable()
+  .transform((s) => (s ? s : null))
+
+// Accounts
+export const accountCreate = z.object({
+  name,
+  type: z.enum(ACCOUNT_TYPES).default('checking'),
+  sortOrder: z.number().int().optional(),
+  archived: z.boolean().optional(),
+})
+export const accountUpdate = accountCreate.partial()
+export type AccountCreate = z.input<typeof accountCreate>
+export type AccountUpdate = z.input<typeof accountUpdate>
+
+// Categories
+export const categoryCreate = z.object({
+  name,
+  sortOrder: z.number().int().optional(),
+  archived: z.boolean().optional(),
+})
+export const categoryUpdate = categoryCreate.partial()
+export type CategoryCreate = z.input<typeof categoryCreate>
+export type CategoryUpdate = z.input<typeof categoryUpdate>
+
+// Payees
+export const payeeCreate = z.object({
+  categoryId: z.number().int().positive(),
+  name,
+  defaultAccountId: z.number().int().positive().nullable().optional(),
+  defaultAmountCents: cents.min(0).optional(),
+  defaultMode: z.enum(DEFAULT_MODES).optional(),
+  dueDay: z.number().int().min(1).max(31).nullable().optional(),
+  dueMonth: z.number().int().min(1).max(12).nullable().optional(),
+  intervalMonths: z
+    .number()
+    .int()
+    .refine((n) => (BILL_INTERVALS as readonly number[]).includes(n), 'Interval must be 3, 4, 6 or 12 months')
+    .optional(),
+  billPlan: z.enum(BILL_PLANS).optional(),
+  isFund: z.boolean().optional(),
+  fundOpeningCents: cents.optional(),
+  fundOpeningDate: isoDate.nullable().optional(),
+  notes: optionalText.optional(),
+  sortOrder: z.number().int().optional(),
+  archived: z.boolean().optional(),
+})
+export const payeeUpdate = payeeCreate.partial()
+export type PayeeCreate = z.input<typeof payeeCreate>
+export type PayeeUpdate = z.input<typeof payeeUpdate>
+
+// Income sources
+export const incomeSourceCreate = z
+  .object({
+    name,
+    amountCents: cents.min(0),
+    frequency: z.enum(FREQUENCIES).default('weekly'),
+    anchorDate: isoDate.nullable().optional(),
+    active: z.boolean().optional(),
+    sortOrder: z.number().int().optional(),
+  })
+export const incomeSourceUpdate = incomeSourceCreate.partial()
+export type IncomeSourceCreate = z.input<typeof incomeSourceCreate>
+export type IncomeSourceUpdate = z.input<typeof incomeSourceUpdate>
+
+// Reordering any list: ids in their new order.
+export const reorder = z.object({ ids: z.array(z.number().int().positive()).min(1) })
+export type Reorder = z.input<typeof reorder>
+
+// Months & plan
+export const monthCreate = z.object({
+  /** How to fill the new month's plan. */
+  fill: z.enum(['empty', 'defaults', 'copy']).default('empty'),
+})
+export type MonthCreate = z.input<typeof monthCreate>
+
+export const monthUpdate = z.object({ notes: optionalText })
+export type MonthUpdate = z.input<typeof monthUpdate>
+
+export const paydayCreate = z.object({ date: isoDate })
+export type PaydayCreate = z.input<typeof paydayCreate>
+
+/** How far a payday can be moved from its scheduled date (holiday pay). */
+export const MAX_PAYDAY_MOVE_DAYS = 7
+
+export const paydayUpdate = z.object({
+  notes: optionalText.optional(),
+  /** Move the payday (paid early/late for a holiday). Up to 7 days from its scheduled date. */
+  date: isoDate.optional(),
+})
+export type PaydayUpdate = z.input<typeof paydayUpdate>
+
+export const incomeUpsert = z.object({
+  expectedCents: cents.optional(),
+  actualCents: cents.nullable().optional(),
+})
+export type IncomeUpsert = z.input<typeof incomeUpsert>
+
+export const allocationUpsert = z.object({
+  plannedCents: cents.optional(),
+  actualCents: cents.nullable().optional(),
+  accountId: z.number().int().positive().nullable().optional(),
+  note: optionalText.optional(),
+})
+export type AllocationUpsert = z.input<typeof allocationUpsert>
+
+export const allocationBatch = z.object({
+  writes: z
+    .array(
+      z.object({
+        paydayId: z.number().int().positive(),
+        payeeId: z.number().int().positive(),
+        plannedCents: cents,
+      }),
+    )
+    .max(2000),
+})
+export type AllocationBatch = z.input<typeof allocationBatch>
+
+// Transactions
+export const transactionCreate = z.object({
+  date: isoDate,
+  payeeId: z.number().int().positive(),
+  /** Positive = spent, negative = refund. */
+  amountCents: cents.refine((v) => v !== 0, 'Amount can’t be zero'),
+  /** Omit to use the payee's default account; null for none. */
+  accountId: z.number().int().positive().nullable().optional(),
+  memo: optionalText.optional(),
+  /** Omit to use the latest payday on or before the date. */
+  paydayId: z.number().int().positive().optional(),
+})
+export const transactionUpdate = transactionCreate.partial()
+export type TransactionCreate = z.input<typeof transactionCreate>
+export type TransactionUpdate = z.input<typeof transactionUpdate>
+
+// Debts
+export const debtCreate = z.object({
+  name,
+  minPaymentCents: cents.min(0).optional(),
+  /** Interest rate in basis points: 24.99% = 2499. */
+  aprBps: z.number().int().min(0).max(10000).nullable().optional(),
+  /** Payments to this payee count against the debt. */
+  payeeId: z.number().int().positive().nullable().optional(),
+  paidOffDate: isoDate.nullable().optional(),
+  archived: z.boolean().optional(),
+  sortOrder: z.number().int().optional(),
+  /** Convenience on create: records the first balance snapshot. */
+  balanceCents: cents.min(0).optional(),
+  balanceDate: isoDate.optional(),
+})
+export const debtUpdate = debtCreate.omit({ balanceCents: true, balanceDate: true }).partial()
+export type DebtCreate = z.input<typeof debtCreate>
+export type DebtUpdate = z.input<typeof debtUpdate>
+
+export const snapshotCreate = z.object({ date: isoDate, balanceCents: cents.min(0) })
+export type SnapshotCreate = z.input<typeof snapshotCreate>
+
+export const settingValue = z.object({ value: z.string().max(10000) })
+
+// Quicken actuals import
+export const importTarget = z.object({
+  target: z.enum(['payee', 'income', 'ignore']),
+  targetId: z.number().int().positive().nullable(),
+})
+/** Remember one mapping outside an import (e.g. "always send Quicken Pets:Vet here"). */
+export const rememberRule = importTarget.extend({
+  kind: z.enum(['category', 'payee']),
+  /** The Quicken category or payee as it appears; the key is derived from it. */
+  label: z.string().max(500),
+})
+export const actualsPreviewRequest = z.object({ csv: z.string().min(1).max(10_000_000) })
+export const actualsApplyRequest = z.object({
+  csv: z.string().min(1).max(10_000_000),
+  rules: z
+    .array(
+      importTarget.extend({
+        /** 'clear' forgets a remembered rule (e.g. a payee goes back to using its category). */
+        target: z.enum(['payee', 'income', 'ignore', 'clear']),
+        kind: z.enum(['category', 'payee']),
+        key: z.string().max(500),
+        label: z.string().max(500),
+      }),
+    )
+    .max(5000),
+  /** Catch-all payee for unmapped spending; null turns it off, omitted leaves it as is. */
+  fallbackPayeeId: z.number().int().positive().nullable().optional(),
+  /** Shown in the list of previous imports. */
+  fileName: z.string().max(300).optional(),
+})
+export type ActualsApplyRequest = z.input<typeof actualsApplyRequest>

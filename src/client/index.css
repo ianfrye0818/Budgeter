@@ -21,10 +21,18 @@
     --color-chart-3: var(--chart-3);
     --color-chart-2: var(--chart-2);
     --color-chart-1: var(--chart-1);
+    --color-chart-negative: var(--chart-negative);
+    --color-chart-grid: var(--chart-grid);
+    --color-chart-axis: var(--chart-axis);
     --color-ring: var(--ring);
     --color-input: var(--input);
     --color-border: var(--border);
     --color-destructive: var(--destructive);
+    --color-success: var(--success);
+    /* Opaque row tints for grids (sticky cells can't be translucent). */
+    --color-grid-group: color-mix(in oklab, var(--muted) 70%, var(--card));
+    --color-grid-hover: color-mix(in oklab, var(--muted) 45%, var(--card));
+    --color-warning: var(--warning);
     --color-accent-foreground: var(--accent-foreground);
     --color-accent: var(--accent);
     --color-muted-foreground: var(--muted-foreground);
@@ -64,14 +72,20 @@
     --accent: oklch(0.97 0 0);
     --accent-foreground: oklch(0.205 0 0);
     --destructive: oklch(0.577 0.245 27.325);
+    --success: oklch(0.56 0.14 152);
+    --warning: oklch(0.68 0.16 65);
     --border: oklch(0.922 0 0);
     --input: oklch(0.922 0 0);
     --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
+    /* Chart colors: validated with the dataviz palette checker against this surface. */
+    --chart-1: #2a78d6; /* blue: planned / positive */
+    --chart-2: #eb6834; /* orange: actual */
+    --chart-3: #1baf7a;
+    --chart-4: #eda100;
+    --chart-5: #e87ba4;
+    --chart-negative: #e34948; /* red: negative side of diverging charts */
+    --chart-grid: #e1e0d9;
+    --chart-axis: #898781;
     --radius: 0.625rem;
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
@@ -99,14 +113,19 @@
     --accent: oklch(0.269 0 0);
     --accent-foreground: oklch(0.985 0 0);
     --destructive: oklch(0.704 0.191 22.216);
+    --success: oklch(0.72 0.15 152);
+    --warning: oklch(0.8 0.15 75);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
     --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
+    --chart-1: #3987e5;
+    --chart-2: #d95926;
+    --chart-3: #199e70;
+    --chart-4: #c98500;
+    --chart-5: #d55181;
+    --chart-negative: #e66767;
+    --chart-grid: #2c2c2a;
+    --chart-axis: #898781;
     --sidebar: oklch(0.205 0 0);
     --sidebar-foreground: oklch(0.985 0 0);
     --sidebar-primary: oklch(0.488 0.243 264.376);
@@ -130,4 +149,15 @@
   html {
     @apply font-sans;
     }
+}
+/* Mac desktop app: the window has an inset title bar, so leave room for the
+   traffic-light buttons and let the top bar drag the window. */
+.electron-mac [data-slot="sidebar-header"] {
+  padding-top: 2.5rem;
+}
+.electron-mac .app-titlebar {
+  -webkit-app-region: drag;
+}
+.electron-mac .app-titlebar :is(button, a, input, [role="button"]) {
+  -webkit-app-region: no-drag;
 }

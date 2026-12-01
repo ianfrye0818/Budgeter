@@ -33,4 +33,4 @@ release/
 dist-electron/
 
 # Planning docs (kept local, uncommitted)
-features/
+/features/

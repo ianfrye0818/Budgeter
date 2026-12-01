@@ -1,0 +1,1 @@
+ALTER TABLE `paydays` ADD `scheduled_date` text;

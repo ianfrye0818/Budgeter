@@ -1,0 +1,63 @@
+/**
+ * Production server: the API plus the built client, on one local port.
+ * Used by the Electron app and by `npm run serve`.
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import { serve } from '@hono/node-server'
+
+import { createApp } from './app'
+import { openDb } from './db'
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.json': 'application/json',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+}
+
+export type ServerOptions = {
+  filename: string
+  migrationsFolder: string
+  /** Folder with the built client (vite build output). */
+  clientDir: string
+  /** 0 = pick a free port. */
+  port?: number
+}
+
+export function startServer({ filename, migrationsFolder, clientDir, port = 0 }: ServerOptions) {
+  const { db, sqlite } = openDb({ filename, migrationsFolder })
+  const app = createApp(db)
+  const root = path.resolve(clientDir)
+  const indexHtml = path.join(root, 'index.html')
+
+  // Static files, falling back to index.html so client-side routes work on reload.
+  app.get('*', (c) => {
+    const urlPath = decodeURIComponent(new URL(c.req.url).pathname)
+    const file = path.resolve(root, `.${urlPath}`)
+    const inside = file.startsWith(root + path.sep)
+    const target = inside && fs.existsSync(file) && fs.statSync(file).isFile() ? file : indexHtml
+    const type = MIME[path.extname(target)] ?? 'application/octet-stream'
+    // Hashed assets can be cached forever; index.html must not be.
+    const cache = target.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache'
+    return c.body(fs.readFileSync(target), 200, { 'Content-Type': type, 'Cache-Control': cache })
+  })
+
+  return new Promise<{ port: number; close: () => void; sqlite: typeof sqlite }>((resolve) => {
+    const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port }, (info) => {
+      resolve({
+        port: info.port,
+        sqlite,
+        close: () => {
+          server.close()
+          sqlite.close()
+        },
+      })
+    })
+  })
+}
