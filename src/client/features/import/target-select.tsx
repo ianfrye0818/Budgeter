@@ -1,6 +1,9 @@
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useState } from 'react'
+
+import { SearchSelect, type SearchGroup } from '@/components/search-select'
 import { incomeHooks } from '@/features/income/api'
 import { categoryHooks, payeeHooks } from '@/features/payees/api'
+import { PayeeDialog } from '@/features/payees/payee-dialog'
 import { cn } from '@/lib/utils'
 import type { ImportTarget } from '@shared/types'
 
@@ -38,49 +41,56 @@ export function TargetSelect({
   const { data: payees = [] } = payeeHooks.useList()
   const { data: sources = [] } = incomeHooks.useList()
   const current = encode(value) || (allowUseCategory ? USE_CATEGORY : '')
+  // Missing a payee? Make it right here so the import in progress isn't lost.
+  const [creating, setCreating] = useState<{ name: string }>()
+
+  const groups: SearchGroup[] = [
+    {
+      options: [
+        ...(allowUseCategory ? [{ value: USE_CATEGORY, label: 'Use its category’s mapping' }] : []),
+        { value: 'ignore', label: 'Ignore (transfers, card payments)' },
+      ],
+    },
+    {
+      label: 'Pay received',
+      options: sources.map((s) => ({
+        value: `income:${s.id}`,
+        label: `${s.name}’s paycheck`,
+      })),
+    },
+    ...[...categories]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((c) => ({
+        label: c.name,
+        options: payees
+          .filter(
+            (p) => p.categoryId === c.id && (!p.archived || (value?.target === 'payee' && value.targetId === p.id)),
+          )
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((p) => ({ value: `payee:${p.id}`, label: p.name })),
+      })),
+  ]
 
   return (
-    <Select value={current} onValueChange={(v) => onChange(v === USE_CATEGORY ? null : decode(v))}>
-      <SelectTrigger
-        aria-label={ariaLabel}
-        className={cn('w-full', !current && 'text-muted-foreground', !current && !optional && 'border-warning', className)}
-      >
-        <SelectValue placeholder={optional ? 'Optional' : 'Choose where this goes…'} />
-      </SelectTrigger>
-      <SelectContent>
-        {allowUseCategory && <SelectItem value={USE_CATEGORY}>Use its category’s mapping</SelectItem>}
-        <SelectItem value="ignore">Ignore (transfers, card payments)</SelectItem>
-        {sources.length > 0 && (
-          <SelectGroup>
-            <SelectSeparator />
-            <SelectLabel>Pay received</SelectLabel>
-            {sources.map((s) => (
-              <SelectItem key={s.id} value={`income:${s.id}`}>
-                {s.name}’s paycheck
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        )}
-        {[...categories]
-          .sort((a, b) => a.name.localeCompare(b.name))
-          .map((c) => {
-            const items = payees
-              .filter((p) => p.categoryId === c.id && (!p.archived || (value?.target === 'payee' && value.targetId === p.id)))
-              .sort((a, b) => a.name.localeCompare(b.name))
-            if (!items.length) return null
-            return (
-              <SelectGroup key={c.id}>
-                <SelectSeparator />
-                <SelectLabel>{c.name}</SelectLabel>
-                {items.map((p) => (
-                  <SelectItem key={p.id} value={`payee:${p.id}`}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            )
-          })}
-      </SelectContent>
-    </Select>
+    <>
+      <SearchSelect
+        value={current}
+        onChange={(v) => onChange(v === USE_CATEGORY ? null : decode(v))}
+        groups={groups}
+        ariaLabel={ariaLabel}
+        placeholder={optional ? 'Optional' : 'Choose where this goes…'}
+        searchPlaceholder="Search payees…"
+        emptyText="No payee matches."
+        className={cn(!current && !optional && 'border-warning', className)}
+        onCreate={(name) => setCreating({ name })}
+        createLabel="New payee"
+      />
+      <PayeeDialog
+        open={!!creating}
+        onOpenChange={(o) => !o && setCreating(undefined)}
+        defaultName={creating?.name}
+        onCreated={(p) => onChange({ target: 'payee', targetId: p.id })}
+      />
+    </>
   )
 }

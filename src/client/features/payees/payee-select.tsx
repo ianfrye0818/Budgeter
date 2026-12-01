@@ -1,9 +1,13 @@
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { cn } from '@/lib/utils'
+import { SearchSelect, type SearchGroup } from '@/components/search-select'
 
 import { categoryHooks, payeeHooks } from './api'
 
-/** Payee picker grouped by category. `allLabel` adds an "all payees" option (value ''). */
+const ALL = '__all'
+
+/**
+ * Searchable payee picker grouped by category. `allLabel` adds an "all
+ * payees" option at the top (reported as undefined).
+ */
 export function PayeeSelect({
   value,
   onChange,
@@ -21,33 +25,27 @@ export function PayeeSelect({
 }) {
   const { data: categories = [] } = categoryHooks.useList()
   const { data: payees = [] } = payeeHooks.useList()
-  const ALL = '__all'
+
+  const groups: SearchGroup[] = [
+    ...(allLabel ? [{ options: [{ value: ALL, label: allLabel }] }] : []),
+    ...categories.map((c) => ({
+      label: c.name,
+      options: payees
+        .filter((p) => p.categoryId === c.id && (!p.archived || p.id === value))
+        .map((p) => ({ value: String(p.id), label: p.name })),
+    })),
+  ]
 
   return (
-    <Select
+    <SearchSelect
+      id={id}
       value={value ? String(value) : allLabel ? ALL : ''}
-      onValueChange={(v) => onChange(v === ALL ? undefined : Number(v))}
-    >
-      <SelectTrigger id={id} className={cn('w-full', className)}>
-        <SelectValue placeholder={placeholder} />
-      </SelectTrigger>
-      <SelectContent>
-        {allLabel && <SelectItem value={ALL}>{allLabel}</SelectItem>}
-        {categories.map((c) => {
-          const items = payees.filter((p) => p.categoryId === c.id && (!p.archived || p.id === value))
-          if (!items.length) return null
-          return (
-            <SelectGroup key={c.id}>
-              <SelectLabel>{c.name}</SelectLabel>
-              {items.map((p) => (
-                <SelectItem key={p.id} value={String(p.id)}>
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          )
-        })}
-      </SelectContent>
-    </Select>
+      onChange={(v) => onChange(v === ALL ? undefined : Number(v))}
+      groups={groups}
+      placeholder={placeholder}
+      searchPlaceholder="Search payees…"
+      emptyText="No payee matches."
+      className={className}
+    />
   )
 }

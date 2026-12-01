@@ -56,11 +56,17 @@ export function PayeeDialog({
   onOpenChange,
   payee,
   defaultCategoryId,
+  defaultName,
+  onCreated,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   payee?: Payee
   defaultCategoryId?: number
+  /** Pre-fill the name of a new payee (e.g. what was typed into a search). */
+  defaultName?: string
+  /** Called with the new payee after it's created. */
+  onCreated?: (payee: Payee) => void
 }) {
   const { data: categories = [] } = categoryHooks.useList()
   return (
@@ -72,6 +78,8 @@ export function PayeeDialog({
             payee={payee}
             categories={categories}
             defaultCategoryId={defaultCategoryId}
+            defaultName={defaultName}
+            onCreated={onCreated}
             onDone={() => onOpenChange(false)}
           />
         )}
@@ -84,18 +92,22 @@ function PayeeForm({
   payee,
   categories,
   defaultCategoryId,
+  defaultName,
+  onCreated,
   onDone,
 }: {
   payee?: Payee
   categories: Category[]
   defaultCategoryId?: number
+  defaultName?: string
+  onCreated?: (payee: Payee) => void
   onDone: () => void
 }) {
   const { data: accounts = [] } = accountHooks.useList()
   const create = payeeHooks.useCreate()
   const update = payeeHooks.useUpdate()
 
-  const [name, setName] = useState(payee?.name ?? '')
+  const [name, setName] = useState(payee?.name ?? defaultName ?? '')
   const [categoryId, setCategoryId] = useState(
     String(payee?.categoryId ?? defaultCategoryId ?? categories.find((c) => !c.archived)?.id ?? ''),
   )
@@ -152,7 +164,13 @@ function PayeeForm({
       notes,
     }
     if (payee) update.mutate({ id: payee.id, ...input }, { onSuccess: onDone })
-    else create.mutate(input, { onSuccess: onDone })
+    else
+      create.mutate(input, {
+        onSuccess: (created) => {
+          onCreated?.(created)
+          onDone()
+        },
+      })
   }
 
   const accountGroups = groupAccountsByType(accounts.filter((a) => !a.archived || String(a.id) === accountId))
