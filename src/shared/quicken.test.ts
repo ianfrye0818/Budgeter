@@ -65,6 +65,34 @@ describe('parseQuicken', () => {
     expect(r.skipped).toEqual([{ line: 9, reason: 'unreadable date "13/40/26"' }])
   })
 
+  it('reads reports grouped by payee (name on its own line, blank on the rows)', () => {
+    const report = [
+      '﻿Budgeter',
+      '11/1/2026 - 11/30/2026',
+      'All Accounts, 289 Categories, All Tags, All Payees',
+      '',
+      '"Payee",,Date,Account,Category,Memo/Notes,Amount',
+      '----,----,----,----,----,----,----',
+      '"Amazon",,,,,,',
+      ',,"11/3/26","Chase (Amazon)","Kids Clothing","Sleep sacks","-21.39"',
+      ',,"11/5/26","Chase (Amazon)","Service & Parts","","-9.43"',
+      ',"Total Amazon",,,,,"-30.82"',
+      '"Hulu",,,,,,',
+      ',,"11/12/26","Acme Bank Checking","Video Streaming","","-23.53"',
+      '"Netflix",,,,,,',
+      ',,"11/12/26","Acme Bank Checking","Video Streaming","","-21.39"',
+      '"Total",,,,,,"-75.74"',
+    ].join('\n')
+    const r = parseQuicken(report)
+    expect(r.skipped).toEqual([])
+    expect(r.rows.map((x) => [x.payee, x.category, x.memo, x.amountCents])).toEqual([
+      ['Amazon', 'Kids Clothing', 'Sleep sacks', -2139],
+      ['Amazon', 'Service & Parts', '', -943],
+      ['Hulu', 'Video Streaming', '', -2353],
+      ['Netflix', 'Video Streaming', '', -2139],
+    ])
+  })
+
   it('explains what is missing', () => {
     expect(parseQuicken('Foo,Bar\n1,2').error).toMatch(/Date and Amount/)
     expect(parseQuicken('Date,Amount\n11/1/2026,5').error).toMatch(/Category/)

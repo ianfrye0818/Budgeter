@@ -93,10 +93,21 @@ export function parseQuicken(text: string): QuickenParse {
   const rows: QuickenRow[] = []
   const skipped: QuickenParse['skipped'] = []
   const cell = (r: string[], f: Field) => (index[f] === undefined ? '' : (r[index[f]!] ?? '').trim())
+  // Reports grouped by payee (or category/account) name the group once, on a
+  // line of its own ("Hulu",,,,,,), and leave that column blank on the rows
+  // under it. Carry the group name down to those rows.
+  const GROUPABLE: Field[] = ['payee', 'category', 'account']
+  const group: Partial<Record<Field, string>> = {}
 
   table.slice(headerIndex + 1).forEach((r, i) => {
     const line = headerIndex + 2 + i
-    if (r.every((c) => !c.trim())) return
+    const filled = r.flatMap((c, col) => (c.trim() ? [col] : []))
+    if (!filled.length) return
+    if (filled.length === 1) {
+      const field = GROUPABLE.find((f) => index[f] === filled[0])
+      if (field) group[field] = r[filled[0]].trim()
+      return
+    }
     const rawDate = cell(r, 'date')
     // Totals, subtotals and section labels in reports have no date
     // (or a label like "Grand Total" where the date would be).
@@ -109,9 +120,9 @@ export function parseQuicken(text: string): QuickenParse {
     rows.push({
       line,
       date,
-      account: cell(r, 'account'),
-      payee: cell(r, 'payee'),
-      category: cell(r, 'category'),
+      account: cell(r, 'account') || (group.account ?? ''),
+      payee: cell(r, 'payee') || (group.payee ?? ''),
+      category: cell(r, 'category') || (group.category ?? ''),
       memo: cell(r, 'memo'),
       amountCents: amount,
     })
