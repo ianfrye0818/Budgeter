@@ -1,0 +1,15 @@
+# `docker compose up -d --build`, then open http://localhost:4173
+services:
+  budgeter:
+    build: .
+    image: budgeter
+    restart: unless-stopped
+    # The app has no login. Publish on localhost only; put it behind an
+    # authenticating reverse proxy before exposing it to a network.
+    ports:
+      - '127.0.0.1:4173:4173'
+    volumes:
+      - budgeter-data:/data
+
+volumes:
+  budgeter-data:

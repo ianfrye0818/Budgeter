@@ -1,0 +1,29 @@
+# Allowlist: ignore everything, then add back only what the image build needs.
+# This keeps the budget database (data/), .env files, git history, local
+# planning notes and build output out of the build context entirely.
+*
+
+!package.json
+!package-lock.json
+!index.html
+!components.json
+!tsconfig.json
+!tsconfig.app.json
+!tsconfig.node.json
+!vite.config.ts
+!public/
+!src/
+!drizzle/
+!scripts/build-server.mjs
+
+# Never send these, even if they turn up inside an allowed folder.
+**/.env
+**/.env.*
+**/*.db
+**/*.db-journal
+**/*.db-wal
+**/*.db-shm
+**/*.local
+**/*.pem
+**/*.key
+**/.DS_Store

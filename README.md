@@ -47,6 +47,29 @@ npm run electron     # runs the desktop app without packaging
 
 The app keeps its data in `~/Library/Application Support/Budgeter/budget.db`. Use **File → Back Up Database…** to save a copy, and **File → Show Data Folder** to find it. The app isn't code-signed, so the first time you open it, right-click it and choose **Open**.
 
+### Docker
+
+```bash
+docker compose up -d --build   # http://localhost:4173
+```
+
+Or without Compose:
+
+```bash
+docker build -t budgeter .
+docker run -d -p 127.0.0.1:4173:4173 -v budgeter-data:/data budgeter
+```
+
+The image serves the API and the built app on port 4173. The database is stored at `/data/budget.db` in the `budgeter-data` volume, so it survives rebuilds. To start from an existing database, copy it in while the container is stopped (for example `docker cp budget.db <container>:/data/budget.db`). Migrations apply on start.
+
+The app has no login, so the port is published on localhost only. Put it behind a reverse proxy with authentication before exposing it to a network. `.dockerignore` lets in only the files the build needs, so `data/`, `.env` files and other local files never enter the image.
+
+| Variable | Default in image | |
+| --- | --- | --- |
+| `PORT` | `4173` | Port inside the container |
+| `HOST` | `0.0.0.0` | Interface to listen on (`npm run serve` defaults to `127.0.0.1`) |
+| `BUDGET_DB_PATH` | `/data/budget.db` | SQLite file |
+
 ### Other scripts
 
 | Script | What it does |
@@ -56,6 +79,7 @@ The app keeps its data in `~/Library/Application Support/Budgeter/budget.db`. Us
 | `npm run lint` | oxlint |
 | `npm run build` | Production build of the web app into `dist/client` |
 | `npm run serve` | Serve the production build at http://127.0.0.1:4173 |
+| `npm run build:server` | Bundle the production server into `dist/server/prod.mjs` (used by the Docker image) |
 | `npm run db:generate -- --name <change>` | Create a migration after editing `src/server/db/schema.ts` (applied automatically on start) |
 
 ## How it's built

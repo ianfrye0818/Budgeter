@@ -28,9 +28,17 @@ export type ServerOptions = {
   clientDir: string
   /** 0 = pick a free port. */
   port?: number
+  /** Interface to listen on. Default 127.0.0.1 (local only); Docker uses 0.0.0.0. */
+  hostname?: string
 }
 
-export function startServer({ filename, migrationsFolder, clientDir, port = 0 }: ServerOptions) {
+export function startServer({
+  filename,
+  migrationsFolder,
+  clientDir,
+  port = 0,
+  hostname = '127.0.0.1',
+}: ServerOptions) {
   const { db, sqlite } = openDb({ filename, migrationsFolder })
   const app = createApp(db)
   const root = path.resolve(clientDir)
@@ -49,7 +57,7 @@ export function startServer({ filename, migrationsFolder, clientDir, port = 0 }:
   })
 
   return new Promise<{ port: number; close: () => void; sqlite: typeof sqlite }>((resolve) => {
-    const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port }, (info) => {
+    const server = serve({ fetch: app.fetch, hostname, port }, (info) => {
       resolve({
         port: info.port,
         sqlite,
