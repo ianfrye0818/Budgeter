@@ -37,8 +37,8 @@ const alloc = (paydayId: number, payeeId: number, plannedCents: number, over: Pa
 const plan: MonthPlan = {
   month: { id: '2026-11', notes: null },
   paydays: [
-    { id: 1, date: '2026-11-06', scheduledDate: null, notes: null, income: [] },
-    { id: 2, date: '2026-11-13', scheduledDate: null, notes: null, income: [] },
+    { id: 1, date: '2026-11-06', scheduledDate: null, rolloverCents: 0, notes: null, income: [] },
+    { id: 2, date: '2026-11-13', scheduledDate: null, rolloverCents: 0, notes: null, income: [] },
   ],
   incomeSources: [],
   categories: [

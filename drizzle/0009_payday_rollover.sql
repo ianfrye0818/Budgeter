@@ -1,0 +1,1 @@
+ALTER TABLE `paydays` ADD `rollover_cents` integer DEFAULT 0 NOT NULL;

@@ -50,6 +50,24 @@ describe('/api/months', () => {
     expect((await t.put(`/paydays/${p1.id}/allocations/${rent.id}`, {})).status).toBe(400)
   })
 
+  it('sets a rollover amount on a payday', async () => {
+    const { t } = await setup()
+    const plan = (await t.post<MonthPlan>('/months/2026-11', {})).body
+    const [p1, p2] = plan.paydays
+    expect(p1.rolloverCents).toBe(0)
+
+    expect((await t.patch(`/paydays/${p2.id}`, { rolloverCents: 4250 })).status).toBe(200)
+    expect((await t.patch(`/paydays/${p1.id}`, { rolloverCents: -1000 })).status).toBe(200)
+    expect((await t.patch(`/paydays/${p1.id}`, { rolloverCents: 1.5 })).status).toBe(400)
+
+    const after = (await t.get<MonthPlan>('/months/2026-11/plan')).body
+    const s = summarizePlan(after)
+    expect(s.paydays.get(p2.id)).toMatchObject({ incomeCents: 90000, rolloverCents: 4250, leftCents: 94250 })
+    expect(s.paydays.get(p1.id)).toMatchObject({ rolloverCents: -1000, leftCents: 249000 })
+    // Not income: the month list total is unchanged.
+    expect((await t.get<MonthListItem[]>('/months')).body[0].incomeCents).toBe(680000)
+  })
+
   it('fills from defaults without overwriting', async () => {
     const { t, rent, groceries } = await setup()
     const plan = (await t.post<MonthPlan>('/months/2026-11', { fill: 'defaults' })).body

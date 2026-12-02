@@ -130,6 +130,7 @@ export function loadPlan(db: DB, ym: YearMonth): MonthPlan | null {
       id: d.id,
       date: d.date,
       scheduledDate: d.scheduledDate,
+      rolloverCents: d.rolloverCents,
       notes: d.notes,
       income: income
         .filter((i) => i.paydayId === d.id)

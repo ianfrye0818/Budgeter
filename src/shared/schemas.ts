@@ -100,6 +100,8 @@ export const MAX_PAYDAY_MOVE_DAYS = 7
 
 export const paydayUpdate = z.object({
   notes: optionalText.optional(),
+  /** Carried over from earlier paychecks. May be negative. */
+  rolloverCents: cents.optional(),
   /** Move the payday (paid early/late for a holiday). Up to 7 days from its scheduled date. */
   date: isoDate.optional(),
 })

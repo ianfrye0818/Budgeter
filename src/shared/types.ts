@@ -83,6 +83,8 @@ export type PlanPayday = {
   date: ISODate
   /** Set when the payday was moved off its scheduled date (holiday pay). */
   scheduledDate: ISODate | null
+  /** Carried over from earlier paychecks; adds to left to assign, not income. */
+  rolloverCents: number
   notes: string | null
   income: PaydayIncome[]
 }
