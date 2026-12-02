@@ -16,6 +16,7 @@ import type { CellRef } from './cell-details-dialog'
 import { IncomePopover } from './income-popover'
 import { LeftBadge, VarianceBadge } from './left-badge'
 import { amountMatches, parsePlanSearch, textMatches } from './plan-search'
+import { RolloverPopover } from './rollover-popover'
 import { ShortfallWarning } from './shortfall-warning'
 
 export type GridMode = 'plan' | 'actual'
@@ -172,6 +173,39 @@ export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, 
                 {formatCents(actualMode ? actuals.month.receivedCents : summary.month.incomeCents)}
               </td>
             </tr>
+
+            {!actualMode && (
+              <tr>
+                <th className="sticky left-0 z-30 border-b bg-card px-4 py-1 text-left font-normal text-muted-foreground">
+                  Rolled over
+                </th>
+                {plan.paydays.map((p) => (
+                  <td key={p.id} className={cn('border-b px-2 py-0.5 text-right', colClass(p.id))}>
+                    <RolloverPopover month={month} payday={p}>
+                      <button
+                        type="button"
+                        className={cn(
+                          'h-7 w-full rounded-md px-2 text-right tabular-nums hover:bg-muted/60',
+                          p.rolloverCents === 0 && 'text-muted-foreground/60',
+                          p.rolloverCents < 0 && 'text-destructive',
+                        )}
+                        aria-label={`Edit amount rolled over into ${formatDate(p.date)}`}
+                      >
+                        {p.rolloverCents === 0 ? '—' : formatCents(p.rolloverCents)}
+                      </button>
+                    </RolloverPopover>
+                  </td>
+                ))}
+                <td
+                  className={cn(
+                    'border-b border-l px-4 py-1 text-right tabular-nums',
+                    summary.month.rolloverCents === 0 && 'text-muted-foreground/60',
+                  )}
+                >
+                  {summary.month.rolloverCents === 0 ? '—' : formatCents(summary.month.rolloverCents)}
+                </td>
+              </tr>
+            )}
 
             <tr>
               <th className="sticky left-0 z-30 border-b-2 bg-card px-4 py-2 text-left font-normal text-muted-foreground">

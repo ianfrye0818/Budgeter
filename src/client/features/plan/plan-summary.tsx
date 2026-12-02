@@ -9,7 +9,13 @@ import { LeftBadge, VarianceBadge } from './left-badge'
 export function PlanSummaryTiles({ summary, paydayCount }: { summary: PlanSummary; paydayCount: number }) {
   const zeroed = [...summary.paydays.values()].filter((p) => p.leftCents === 0).length
   const tiles = [
-    { label: 'Expected income', value: formatCents(summary.month.incomeCents), sub: `${paydayCount} paydays` },
+    {
+      label: 'Expected income',
+      value: formatCents(summary.month.incomeCents),
+      sub: summary.month.rolloverCents
+        ? `${paydayCount} paydays · ${formatCents(summary.month.rolloverCents)} rolled over`
+        : `${paydayCount} paydays`,
+    },
     { label: 'Assigned', value: formatCents(summary.month.plannedCents), sub: `${zeroed} of ${paydayCount} paydays zeroed` },
   ]
   return (

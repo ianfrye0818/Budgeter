@@ -6,7 +6,7 @@ It replaces `Monthly Zero Budget.xlsx` and runs entirely on your computer: in th
 
 ## What it does
 
-- **Weekly Plan.** Payees down the side and paydays across the top, like the spreadsheet. Each payday shows its income and how much is left to assign (green once it's zeroed). Type amounts or math (`700+420`). Split a bill across paydays, copy last month, or fill from each payee's typical amount. Right-click a cell to pay it from a different account or add a note.
+- **Weekly Plan.** Payees down the side and paydays across the top, like the spreadsheet. Each payday shows its income and how much is left to assign (green once it's zeroed). Type amounts or math (`700+420`). Split a bill across paydays, copy last month, or fill from each payee's typical amount. Right-click a cell to pay it from a different account or add a note. Click **Rolled over** under a payday's income to add money left from earlier paychecks (negative if you overspent). It counts toward what that payday has to assign, not toward income.
 - **Actuals.** Flip the plan to *Actual* to type what you really spent, or log individual transactions (right-click a cell, or use the Transactions page). Pay received is tracked per paycheck.
 - **Results.** Plan vs actual for the month by category, payee, payday and account, plus month-over-month charts on the Dashboard.
 - **Sinking funds.** Christmas, vacation and similar funds carry their balance from month to month.

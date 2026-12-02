@@ -19,8 +19,10 @@ export type PaydaySummary = {
   incomeCents: number
   /** null when no actual income has been entered for this payday. */
   actualIncomeCents: number | null
+  /** Carried over from earlier paychecks. Counts toward left, not income. */
+  rolloverCents: number
   plannedCents: number
-  /** Income minus planned. Zero means every dollar has a job. */
+  /** Income plus rollover minus planned. Zero means every dollar has a job. */
   leftCents: number
 }
 
@@ -28,7 +30,7 @@ export type PlanSummary = {
   paydays: Map<number, PaydaySummary>
   payeePlanned: Map<number, number>
   categoryPlanned: Map<number, number>
-  month: { incomeCents: number; plannedCents: number; leftCents: number }
+  month: { incomeCents: number; rolloverCents: number; plannedCents: number; leftCents: number }
 }
 
 export function summarizePlan(plan: Pick<MonthPlan, 'paydays' | 'allocations' | 'payees'>): PlanSummary {
@@ -38,6 +40,7 @@ export function summarizePlan(plan: Pick<MonthPlan, 'paydays' | 'allocations' | 
     paydays.set(p.id, {
       incomeCents: sumCents(p.income.map((i) => i.expectedCents)),
       actualIncomeCents: actuals.length ? sumCents(actuals.map((i) => i.actualCents)) : null,
+      rolloverCents: p.rolloverCents,
       plannedCents: 0,
       leftCents: 0,
     })
@@ -55,15 +58,17 @@ export function summarizePlan(plan: Pick<MonthPlan, 'paydays' | 'allocations' | 
     if (cat !== undefined) categoryPlanned.set(cat, (categoryPlanned.get(cat) ?? 0) + a.plannedCents)
   }
 
-  for (const day of paydays.values()) day.leftCents = day.incomeCents - day.plannedCents
+  for (const day of paydays.values()) day.leftCents = day.incomeCents + day.rolloverCents - day.plannedCents
 
-  const incomeCents = sumCents([...paydays.values()].map((d) => d.incomeCents))
-  const plannedCents = sumCents([...paydays.values()].map((d) => d.plannedCents))
+  const days = [...paydays.values()]
+  const incomeCents = sumCents(days.map((d) => d.incomeCents))
+  const rolloverCents = sumCents(days.map((d) => d.rolloverCents))
+  const plannedCents = sumCents(days.map((d) => d.plannedCents))
   return {
     paydays,
     payeePlanned,
     categoryPlanned,
-    month: { incomeCents, plannedCents, leftCents: incomeCents - plannedCents },
+    month: { incomeCents, rolloverCents, plannedCents, leftCents: incomeCents + rolloverCents - plannedCents },
   }
 }
 

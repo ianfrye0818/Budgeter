@@ -52,10 +52,10 @@ const alloc = (paydayId: number, payeeId: number, plannedCents: number, over: Pa
 
 // November 2026 from the spreadsheet
 const nov: PlanPayday[] = [
-  { id: 1, date: '2026-11-06', scheduledDate: null, notes: null, income: [{ incomeSourceId: 1, expectedCents: 90000, actualCents: null }, { incomeSourceId: 2, expectedCents: 160000, actualCents: null }] },
-  { id: 2, date: '2026-11-13', scheduledDate: null, notes: null, income: [{ incomeSourceId: 1, expectedCents: 90000, actualCents: 90000 }] },
-  { id: 3, date: '2026-11-20', scheduledDate: null, notes: null, income: [{ incomeSourceId: 1, expectedCents: 90000, actualCents: null }, { incomeSourceId: 2, expectedCents: 160000, actualCents: null }] },
-  { id: 4, date: '2026-11-27', scheduledDate: null, notes: null, income: [{ incomeSourceId: 1, expectedCents: 90000, actualCents: null }] },
+  { id: 1, date: '2026-11-06', scheduledDate: null, rolloverCents: 0, notes: null, income: [{ incomeSourceId: 1, expectedCents: 90000, actualCents: null }, { incomeSourceId: 2, expectedCents: 160000, actualCents: null }] },
+  { id: 2, date: '2026-11-13', scheduledDate: null, rolloverCents: 0, notes: null, income: [{ incomeSourceId: 1, expectedCents: 90000, actualCents: 90000 }] },
+  { id: 3, date: '2026-11-20', scheduledDate: null, rolloverCents: 0, notes: null, income: [{ incomeSourceId: 1, expectedCents: 90000, actualCents: null }, { incomeSourceId: 2, expectedCents: 160000, actualCents: null }] },
+  { id: 4, date: '2026-11-27', scheduledDate: null, rolloverCents: 0, notes: null, income: [{ incomeSourceId: 1, expectedCents: 90000, actualCents: null }] },
 ]
 const RENT = 10
 const GROCERIES = 11
@@ -66,11 +66,27 @@ describe('summarizePlan', () => {
     const allocations = [alloc(1, RENT, 70000), alloc(3, RENT, 42000), ...[1, 2, 3, 4].map((d) => alloc(d, GROCERIES, 30000))]
     const s = summarizePlan({ paydays: nov, allocations, payees })
 
-    expect(s.paydays.get(1)).toEqual({ incomeCents: 250000, actualIncomeCents: null, plannedCents: 100000, leftCents: 150000 })
+    expect(s.paydays.get(1)).toEqual({ incomeCents: 250000, actualIncomeCents: null, rolloverCents: 0, plannedCents: 100000, leftCents: 150000 })
     expect(s.paydays.get(2)?.actualIncomeCents).toBe(90000)
     expect(s.payeePlanned.get(RENT)).toBe(112000)
     expect(s.categoryPlanned.get(8)).toBe(120000)
-    expect(s.month).toEqual({ incomeCents: 680000, plannedCents: 232000, leftCents: 448000 })
+    expect(s.month).toEqual({ incomeCents: 680000, rolloverCents: 0, plannedCents: 232000, leftCents: 448000 })
+  })
+
+  it('adds rollover to left to assign without counting it as income', () => {
+    const paydays = nov.map((p) => (p.id === 2 ? { ...p, rolloverCents: 12345 } : p.id === 3 ? { ...p, rolloverCents: -5000 } : p))
+    const s = summarizePlan({ paydays, allocations: [alloc(2, GROCERIES, 90000)], payees: [payee(GROCERIES)] })
+
+    expect(s.paydays.get(2)).toMatchObject({ incomeCents: 90000, rolloverCents: 12345, leftCents: 12345 })
+    expect(s.paydays.get(3)).toMatchObject({ incomeCents: 250000, rolloverCents: -5000, leftCents: 245000 })
+    expect(s.month).toEqual({ incomeCents: 680000, rolloverCents: 7345, plannedCents: 90000, leftCents: 597345 })
+  })
+
+  it('leaves rollover out of actuals', () => {
+    const paydays = nov.map((p) => (p.id === 2 ? { ...p, rolloverCents: 12345 } : p))
+    const a = summarizeActuals({ paydays, allocations: [], payees: [] })
+    expect(a.paydays.get(2)?.receivedCents).toBe(90000)
+    expect(a.month).toMatchObject({ expectedIncomeCents: 680000, receivedCents: 90000, netCents: 90000 })
   })
 })
 

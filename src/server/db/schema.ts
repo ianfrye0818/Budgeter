@@ -129,6 +129,11 @@ export const paydays = sqliteTable(
      * payday still belongs to monthId.
      */
     scheduledDate: text('scheduled_date'),
+    /**
+     * Money carried over from earlier paychecks, typed by hand. Adds to what
+     * this payday has to assign (negative = overspent), but isn't income.
+     */
+    rolloverCents: integer('rollover_cents').notNull().default(0),
     notes: text('notes'),
     createdAt: createdAt(),
   },
