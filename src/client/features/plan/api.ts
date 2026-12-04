@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
 import { api } from '@/lib/api'
 import { qk } from '@/lib/query-keys'
@@ -19,27 +19,29 @@ export function usePlan(ym: YearMonth) {
   })
 }
 
+/**
+ * Every view built from a month's plan. Sinking funds, debts and trends read
+ * planned amounts and payday dates, so any plan change must refresh them too.
+ */
+function invalidatePlanViews(qc: QueryClient, ym: YearMonth) {
+  for (const queryKey of [qk.plan(ym), qk.months, ['results'], qk.funds, qk.debts, qk.trends, ['transactions']]) {
+    qc.invalidateQueries({ queryKey })
+  }
+}
+
 /** Refetch everything derived from a month once no edits are in flight. */
 function useSettle(ym: YearMonth, mutationKey: readonly unknown[]) {
   const qc = useQueryClient()
   return () => {
     // Avoid refetching over a newer optimistic edit that's still saving.
     if (qc.isMutating({ mutationKey }) > 1) return
-    qc.invalidateQueries({ queryKey: qk.plan(ym) })
-    qc.invalidateQueries({ queryKey: qk.months })
-    qc.invalidateQueries({ queryKey: ['results'] })
-    qc.invalidateQueries({ queryKey: qk.funds })
-    qc.invalidateQueries({ queryKey: qk.debts })
+    invalidatePlanViews(qc, ym)
   }
 }
 
 function useInvalidateMonth(ym: YearMonth) {
   const qc = useQueryClient()
-  return () => {
-    qc.invalidateQueries({ queryKey: qk.plan(ym) })
-    qc.invalidateQueries({ queryKey: qk.months })
-    qc.invalidateQueries({ queryKey: ['results'] })
-  }
+  return () => invalidatePlanViews(qc, ym)
 }
 
 export function useCreateMonth(ym: YearMonth) {
