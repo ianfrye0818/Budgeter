@@ -11,9 +11,11 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { ZodError } from 'zod'
 
+import { requireAuth } from './auth'
 import type { DB } from './db'
 import { accountRoutes } from './routes/accounts'
 import { actualsImportRoutes } from './routes/actuals-import'
+import { authRoutes } from './routes/auth'
 import { categoryRoutes } from './routes/categories'
 import { debtRoutes } from './routes/debts'
 import { fundRoutes } from './routes/funds'
@@ -26,10 +28,21 @@ import { transactionRoutes } from './routes/transactions'
 import { trendRoutes } from './routes/trends'
 import { payeeRoutes } from './routes/payees'
 
-export function createApp(db: DB) {
+export type CreateAppOptions = {
+  /** Require a signed-in account for all API routes except /health and /auth/*. Default true. */
+  auth?: boolean
+}
+
+export function createApp(db: DB, options: CreateAppOptions = {}) {
+  const authEnabled = options.auth ?? true
   const api = new Hono()
 
   api.get('/health', (c) => c.json({ ok: true }))
+  api.route('/auth', authRoutes(db, { authEnabled }))
+
+  if (authEnabled) {
+    api.use('*', requireAuth(db))
+  }
 
   api.route('/accounts', accountRoutes(db))
   api.route('/categories', categoryRoutes(db))

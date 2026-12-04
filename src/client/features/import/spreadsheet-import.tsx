@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { incomeHooks } from '@/features/income/api'
-import { ApiError } from '@/lib/api'
+import { ApiError, notifyUnauthorized } from '@/lib/api'
 import { plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { formatMonth } from '@shared/dates'
@@ -23,7 +23,10 @@ import type { ImportPreview, ImportResult } from '@shared/types'
 async function upload<T>(path: string, file: File): Promise<T> {
   const res = await fetch(`/api/import${path}`, { method: 'POST', body: file })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new ApiError(res.status, data.error ?? res.statusText)
+  if (!res.ok) {
+    if (res.status === 401) notifyUnauthorized()
+    throw new ApiError(res.status, data.error ?? res.statusText)
+  }
   return data as T
 }
 

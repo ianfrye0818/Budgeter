@@ -6,6 +6,7 @@ import { RouterProvider } from 'react-router'
 import { ThemeProvider } from '@/components/theme-provider'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { AuthGate } from '@/features/auth/auth-gate'
 import { queryClient } from '@/lib/query-client'
 import { router } from '@/router'
 import './index.css'
@@ -20,7 +21,9 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <TooltipProvider>
-          <RouterProvider router={router} />
+          <AuthGate>
+            <RouterProvider router={router} />
+          </AuthGate>
           <Toaster richColors />
         </TooltipProvider>
       </ThemeProvider>

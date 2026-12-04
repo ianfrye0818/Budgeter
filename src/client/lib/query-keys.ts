@@ -1,5 +1,6 @@
 /** Every TanStack Query key in one place, so invalidation is consistent. */
 export const qk = {
+  auth: ['auth'] as const,
   accounts: ['accounts'] as const,
   categories: ['categories'] as const,
   payees: ['payees'] as const,

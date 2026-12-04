@@ -284,3 +284,17 @@ export type ActualsResult = {
   /** Rows in months that haven't been started, or with no payday to land on. */
   skipped: { line: number; reason: string }[]
 }
+
+// ---- Auth ----------------------------------------------------------------
+
+export type AuthUser = {
+  id: number
+  username: string
+}
+
+export type AuthStatus = {
+  authEnabled: boolean
+  needsSetup: boolean
+  authenticated: boolean
+  user: AuthUser | null
+}

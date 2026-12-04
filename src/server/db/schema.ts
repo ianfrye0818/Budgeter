@@ -286,3 +286,27 @@ export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),
 })
+
+/** Local user account (currently single-account). */
+export const users = sqliteTable('users', {
+  id: id(),
+  username: text('username').notNull().unique(),
+  /** Password hash formatted as `scrypt$<N>$<r>$<p>$<saltHex>$<hashHex>`. */
+  passwordHash: text('password_hash').notNull(),
+  createdAt: createdAt(),
+})
+
+/** Active browser sessions (cookie holds the raw token; DB stores its SHA-256 hex digest). */
+export const sessions = sqliteTable(
+  'sessions',
+  {
+    id: text('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Epoch milliseconds when this session expires. */
+    expiresAt: integer('expires_at').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('sessions_user_idx').on(t.userId), index('sessions_expires_idx').on(t.expiresAt)],
+)

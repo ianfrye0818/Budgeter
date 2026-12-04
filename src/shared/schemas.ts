@@ -205,3 +205,27 @@ export const actualsApplyRequest = z.object({
   fileName: z.string().max(300).optional(),
 })
 export type ActualsApplyRequest = z.input<typeof actualsApplyRequest>
+
+// Auth
+const username = z
+  .string()
+  .trim()
+  .min(1, 'Username is required')
+  .max(50, 'Username must be 50 characters or fewer')
+const password = z
+  .string()
+  .min(8, 'Password must be at least 8 characters')
+  .max(128, 'Password must be 128 characters or fewer')
+
+export const authSetup = z.object({ username, password })
+export const authLogin = z.object({
+  username: z.string().trim().min(1, 'Username is required').max(50),
+  password: z.string().min(1, 'Password is required').max(128),
+})
+export const authPasswordChange = z.object({
+  currentPassword: z.string().min(1, 'Current password is required').max(128),
+  newPassword: password,
+})
+export type AuthSetup = z.input<typeof authSetup>
+export type AuthLogin = z.input<typeof authLogin>
+export type AuthPasswordChange = z.input<typeof authPasswordChange>

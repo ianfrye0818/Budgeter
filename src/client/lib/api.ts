@@ -8,6 +8,16 @@ export class ApiError extends Error {
   }
 }
 
+let unauthorizedHandler: (() => void) | undefined
+
+export function setUnauthorizedHandler(handler: () => void) {
+  unauthorizedHandler = handler
+}
+
+export function notifyUnauthorized() {
+  unauthorizedHandler?.()
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method,
@@ -21,6 +31,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       if (data?.error) message = data.error
     } catch {
       // non-JSON error body; keep statusText
+    }
+    if (res.status === 401 && !path.startsWith('/auth/')) {
+      notifyUnauthorized()
     }
     throw new ApiError(res.status, message)
   }

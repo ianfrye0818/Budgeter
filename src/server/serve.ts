@@ -30,6 +30,8 @@ export type ServerOptions = {
   port?: number
   /** Interface to listen on. Default 127.0.0.1 (local only); Docker uses 0.0.0.0. */
   hostname?: string
+  /** Require login for API routes. Default true; Electron passes false for the local desktop app. */
+  auth?: boolean
 }
 
 export function startServer({
@@ -38,9 +40,10 @@ export function startServer({
   clientDir,
   port = 0,
   hostname = '127.0.0.1',
+  auth = true,
 }: ServerOptions) {
   const { db, sqlite } = openDb({ filename, migrationsFolder })
-  const app = createApp(db)
+  const app = createApp(db, { auth })
   const root = path.resolve(clientDir)
   const indexHtml = path.join(root, 'index.html')
 
