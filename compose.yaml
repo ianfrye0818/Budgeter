@@ -7,7 +7,5 @@ services:
     ports:
       - '127.0.0.1:4173:4173'
     volumes:
-      - budgeter-data:/data
+      - /Users/ifrye/Playground/Budgeter/data:/data
 
-volumes:
-  budgeter-data:
