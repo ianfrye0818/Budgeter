@@ -71,6 +71,13 @@
       "when": 1796210186360,
       "tag": "0009_payday_rollover",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796245346583,
+      "tag": "0010_auth",
+      "breakpoints": true
     }
   ]
 }

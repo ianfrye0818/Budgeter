@@ -90,7 +90,7 @@ function createWindow(port: number) {
 
 app.whenReady().then(async () => {
   try {
-    server = await startServer({ filename: dbPath, migrationsFolder, clientDir })
+    server = await startServer({ filename: dbPath, migrationsFolder, clientDir, auth: false })
   } catch (e) {
     dialog.showErrorBox('Budgeter could not start', String(e))
     app.quit()

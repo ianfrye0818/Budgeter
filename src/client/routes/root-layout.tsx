@@ -4,6 +4,7 @@ import { AppSidebar } from '@/components/app-sidebar'
 import { ModeToggle } from '@/components/mode-toggle'
 import { Separator } from '@/components/ui/separator'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
+import { AccountMenu } from '@/features/auth/account-menu'
 import { NAV_GROUPS } from '@/lib/nav'
 
 function useSectionTitle() {
@@ -26,8 +27,9 @@ export function RootLayout() {
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-center" />
           <span className="text-sm font-medium">{title}</span>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-1">
             <ModeToggle />
+            <AccountMenu />
           </div>
         </header>
         <main className="flex-1 p-4 md:p-6">
