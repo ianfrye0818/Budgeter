@@ -15,7 +15,7 @@ import { AssignRestPopover } from './assign-rest-popover'
 import type { CellRef } from './cell-details-dialog'
 import { IncomePopover } from './income-popover'
 import { LeftBadge, VarianceBadge } from './left-badge'
-import { amountMatches, parsePlanSearch, textMatches } from './plan-search'
+import { amountMatches, parseSearch, textMatches } from '@/lib/search'
 import { RolloverPopover } from './rollover-popover'
 import { ShortfallWarning } from './shortfall-warning'
 
@@ -33,7 +33,7 @@ type Props = {
   onCellDetails?: (cell: CellRef) => void
   /** Current balance of each sinking fund, by payee id. */
   fundBalances?: Map<number, number>
-  /** Show only payees matching this name or amount (see plan-search). */
+  /** Show only payees matching this name or amount (see lib/search). */
   search?: string
 }
 
@@ -69,7 +69,7 @@ export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, 
 
   // Search: keep payees whose name/category matches, or with a cell or month
   // total (in the current view) matching the amount.
-  const query = useMemo(() => parsePlanSearch(search), [search])
+  const query = useMemo(() => parseSearch(search), [search])
   const groups = query
     ? allGroups
         .map(({ category, payees }) => ({

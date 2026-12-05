@@ -1,17 +1,19 @@
-import { CircleAlert, Pencil, PiggyBank } from 'lucide-react'
-import { useState } from 'react'
+import { CircleAlert, Pencil, PiggyBank, Search } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 
 import { EmptyState } from '@/components/empty-state'
 import { Meter } from '@/components/meter'
 import { PageHeader } from '@/components/page-header'
+import { SearchInput } from '@/components/search-input'
 import { StatTile } from '@/components/stat-tile'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { payeeHooks } from '@/features/payees/api'
+import { categoryHooks, payeeHooks } from '@/features/payees/api'
 import { PayeeDialog } from '@/features/payees/payee-dialog'
+import { matchesSearch, parseSearch } from '@/lib/search'
 import { cn } from '@/lib/utils'
 import { currentMonth, formatDate, formatMonth, todayISO } from '@shared/dates'
 import { formatCents, sumCents } from '@shared/money'
@@ -24,8 +26,17 @@ import { useFunds } from './api'
 export function FundsPage() {
   const { data: funds = [], isLoading } = useFunds()
   const { data: payees = [] } = payeeHooks.useList()
+  const { data: categories = [] } = categoryHooks.useList()
   const [editing, setEditing] = useState<Payee>()
+  const [filter, setFilter] = useState('')
+  const query = useMemo(() => parseSearch(filter), [filter])
+  const categoryName = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories])
   const active = funds.filter((f) => !f.archived)
+  const shown = query
+    ? active.filter((f) =>
+        matchesSearch(query, [f.name, categoryName.get(f.categoryId)], [f.balanceCents, f.projectedCents]),
+      )
+    : active
 
   return (
     <div className="space-y-5">
@@ -61,16 +72,21 @@ export function FundsPage() {
               sub="Including paydays still to come"
             />
           </div>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {active.map((fund) => (
-              <FundCard
-                key={fund.payeeId}
-                fund={fund}
-                payee={payees.find((p) => p.id === fund.payeeId)}
-                onEdit={() => setEditing(payees.find((p) => p.id === fund.payeeId))}
-              />
-            ))}
-          </div>
+          <SearchInput value={filter} onChange={setFilter} placeholder="Search fund or balance…" label="Search sinking funds" />
+          {shown.length === 0 ? (
+            <EmptyState icon={Search} title="No matches" description={`No sinking funds match “${filter.trim()}”.`} />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {shown.map((fund) => (
+                <FundCard
+                  key={fund.payeeId}
+                  fund={fund}
+                  payee={payees.find((p) => p.id === fund.payeeId)}
+                  onEdit={() => setEditing(payees.find((p) => p.id === fund.payeeId))}
+                />
+              ))}
+            </div>
+          )}
         </>
       )}
       <PayeeDialog open={!!editing} onOpenChange={(o) => !o && setEditing(undefined)} payee={editing} />
