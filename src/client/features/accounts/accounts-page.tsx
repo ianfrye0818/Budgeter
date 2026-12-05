@@ -11,14 +11,16 @@ import {
   PiggyBank,
   Plus,
   Receipt,
+  Search,
   Trash2,
   type LucideIcon,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { EmptyState } from '@/components/empty-state'
 import { PageHeader } from '@/components/page-header'
+import { SearchInput } from '@/components/search-input'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -33,6 +35,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { moveId } from '@/lib/crud'
+import { matchesSearch, parseSearch } from '@/lib/search'
 import type { Account, AccountType } from '@shared/types'
 
 import { AccountDialog } from './account-dialog'
@@ -55,8 +58,14 @@ export function AccountsPage() {
   const [editing, setEditing] = useState<Account | undefined>()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [deleting, setDeleting] = useState<Account | undefined>()
+  const [filter, setFilter] = useState('')
+  const query = useMemo(() => parseSearch(filter), [filter])
 
-  const visible = (accounts ?? []).filter((a) => showArchived || !a.archived)
+  const unfiltered = (accounts ?? []).filter((a) => showArchived || !a.archived)
+  // Reordering is only offered on the full list, so a filtered list never reorders a subset.
+  const visible = query
+    ? unfiltered.filter((a) => matchesSearch(query, [a.name, ACCOUNT_TYPE_LABELS[a.type]]))
+    : unfiltered
   const archivedCount = (accounts ?? []).filter((a) => a.archived).length
 
   function openNew() {
@@ -76,12 +85,17 @@ export function AccountsPage() {
         }
       />
 
-      {archivedCount > 0 && (
-        <div className="flex items-center gap-2">
-          <Switch id="show-archived" checked={showArchived} onCheckedChange={setShowArchived} />
-          <Label htmlFor="show-archived" className="text-muted-foreground">
-            Show archived ({archivedCount})
-          </Label>
+      {!!accounts?.length && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SearchInput value={filter} onChange={setFilter} placeholder="Search accounts…" label="Search accounts" />
+          {archivedCount > 0 && (
+            <div className="flex items-center gap-2">
+              <Switch id="show-archived" checked={showArchived} onCheckedChange={setShowArchived} />
+              <Label htmlFor="show-archived" className="text-muted-foreground">
+                Show archived ({archivedCount})
+              </Label>
+            </div>
+          )}
         </div>
       )}
 
@@ -94,6 +108,8 @@ export function AccountsPage() {
             </div>
           ))}
         </Card>
+      ) : query && visible.length === 0 ? (
+        <EmptyState icon={Search} title="No matches" description={`No accounts match “${filter.trim()}”.`} />
       ) : visible.length === 0 ? (
         <EmptyState
           icon={Landmark}
@@ -122,30 +138,34 @@ export function AccountsPage() {
                   <div className="text-sm text-muted-foreground">{ACCOUNT_TYPE_LABELS[account.type]}</div>
                 </div>
                 <div className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Move up"
-                    disabled={index === 0}
-                    onClick={() => {
-                      const ids = moveId(visible, index, -1)
-                      if (ids) reorder.mutate(ids)
-                    }}
-                  >
-                    <ArrowUp />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Move down"
-                    disabled={index === visible.length - 1}
-                    onClick={() => {
-                      const ids = moveId(visible, index, 1)
-                      if (ids) reorder.mutate(ids)
-                    }}
-                  >
-                    <ArrowDown />
-                  </Button>
+                  {!query && (
+                    <>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Move up"
+                        disabled={index === 0}
+                        onClick={() => {
+                          const ids = moveId(visible, index, -1)
+                          if (ids) reorder.mutate(ids)
+                        }}
+                      >
+                        <ArrowUp />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Move down"
+                        disabled={index === visible.length - 1}
+                        onClick={() => {
+                          const ids = moveId(visible, index, 1)
+                          if (ids) reorder.mutate(ids)
+                        }}
+                      >
+                        <ArrowDown />
+                      </Button>
+                    </>
+                  )}
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${account.name}`}>

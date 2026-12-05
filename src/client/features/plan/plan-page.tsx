@@ -1,10 +1,8 @@
-import { Search, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { PageHeader } from '@/components/page-header'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { SearchInput } from '@/components/search-input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useFunds } from '@/features/funds/api'
@@ -34,22 +32,6 @@ export function PlanPage() {
   const mode: GridMode = search.get('view') === 'actual' ? 'actual' : 'plan'
   // Weekly Plan search box (payee or amount)
   const [filter, setFilter] = useState('')
-  const searchRef = useRef<HTMLInputElement>(null)
-
-  // "/" or Cmd/Ctrl+F jumps to the search box (the Mac app has no browser find bar).
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      const typing = (e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')
-      const find = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f'
-      if (find || (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey)) {
-        e.preventDefault()
-        searchRef.current?.focus()
-        searchRef.current?.select()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
 
   const setMode = (next: GridMode) =>
     setSearch(next === 'actual' ? { view: 'actual' } : {}, { replace: true })
@@ -92,38 +74,7 @@ export function PlanPage() {
                 Actual
               </ToggleGroupItem>
             </ToggleGroup>
-            <div className="relative w-full sm:w-72">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                ref={searchRef}
-                type="search"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') {
-                    setFilter('')
-                    e.currentTarget.blur()
-                  }
-                }}
-                placeholder="Search payee or amount…  ( / )"
-                aria-label="Search payees or amounts"
-                className="pr-8 pl-8 [&::-webkit-search-cancel-button]:hidden"
-              />
-              {filter && (
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  className="absolute top-1/2 right-1.5 -translate-y-1/2"
-                  aria-label="Clear search"
-                  onClick={() => {
-                    setFilter('')
-                    searchRef.current?.focus()
-                  }}
-                >
-                  <X />
-                </Button>
-              )}
-            </div>
+            <SearchInput value={filter} onChange={setFilter} placeholder="Search payee or amount…" label="Search payees or amounts" />
           </div>
           <PlanBody plan={plan} mode={mode} search={filter} />
           <AccountsSheet plan={plan} open={accountsOpen} onOpenChange={setAccountsOpen} />

@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { EmptyState } from '@/components/empty-state'
 import { PageHeader } from '@/components/page-header'
+import { SearchInput } from '@/components/search-input'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import {
@@ -23,6 +24,7 @@ import { PayeeSelect } from '@/features/payees/payee-select'
 import { usePlan } from '@/features/plan/api'
 import { MonthSwitcher } from '@/features/plan/month-switcher'
 import { plural } from '@/lib/format'
+import { matchesSearch, parseSearch } from '@/lib/search'
 import { cn } from '@/lib/utils'
 import { currentMonth, formatDate, formatMonth, todayISO, YEAR_MONTH_RE, type YearMonth } from '@shared/dates'
 import { formatCents, sumCents } from '@shared/money'
@@ -42,7 +44,9 @@ export function TransactionsPage() {
   const [payeeId, setPayeeId] = useState<number>()
   const [accountId, setAccountId] = useState<number>()
   const { data: plan } = usePlan(month)
-  const { data: rows = [], isLoading } = useTransactions({ month, payeeId, accountId }, plan !== null)
+  const [filter, setFilter] = useState('')
+  const query = useMemo(() => parseSearch(filter), [filter])
+  const { data: monthRows = [], isLoading } = useTransactions({ month, payeeId, accountId }, plan !== null)
   const { data: accounts = [] } = accountHooks.useList()
   const { data: payees = [] } = payeeHooks.useList()
   const { data: categories = [] } = categoryHooks.useList()
@@ -54,6 +58,24 @@ export function TransactionsPage() {
   const payeeById = useMemo(() => new Map(payees.map((p) => [p.id, p])), [payees])
   const categoryName = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories])
   const accountName = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts])
+  // Search: payee, category, account, memo, Quicken category, or amount (refunds match without the minus).
+  const rows = query
+    ? monthRows.filter((t) => {
+        const payee = payeeById.get(t.payeeId)
+        return matchesSearch(
+          query,
+          [
+            payee?.name,
+            payee && categoryName.get(payee.categoryId),
+            t.accountId ? accountName.get(t.accountId) : null,
+            t.memo,
+            t.sourceCategory,
+          ],
+          [t.amountCents, Math.abs(t.amountCents)],
+        )
+      })
+    : monthRows
+  const filtered = !!(payeeId || accountId || query)
   const total = sumCents(rows.map((r) => r.amountCents))
   // Default new transactions to today if we're looking at this month, else the 1st payday.
   const defaultDate = month === currentMonth() ? todayISO() : (plan?.paydays[0]?.date ?? `${month}-01`)
@@ -87,6 +109,7 @@ export function TransactionsPage() {
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
+            <SearchInput value={filter} onChange={setFilter} placeholder="Search payee, memo or amount…" label="Search transactions" />
             <PayeeSelect value={payeeId} onChange={setPayeeId} allLabel="All payees" className="w-56" />
             <Select value={accountId ? String(accountId) : ALL} onValueChange={(v) => setAccountId(v === ALL ? undefined : Number(v))}>
               <SelectTrigger className="w-56" aria-label="Account">
@@ -101,12 +124,13 @@ export function TransactionsPage() {
                 ))}
               </SelectContent>
             </Select>
-            {(payeeId || accountId) && (
+            {filtered && (
               <Button
                 variant="ghost"
                 onClick={() => {
                   setPayeeId(undefined)
                   setAccountId(undefined)
+                  setFilter('')
                 }}
               >
                 Clear filters
@@ -121,7 +145,7 @@ export function TransactionsPage() {
               icon={ArrowLeftRight}
               title="No transactions"
               description={
-                payeeId || accountId
+                filtered
                   ? 'Nothing matches these filters.'
                   : 'Log purchases here, or right-click a cell on the Weekly Plan. You can also just type totals in Actual view.'
               }

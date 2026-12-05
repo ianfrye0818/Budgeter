@@ -1,12 +1,12 @@
 /**
- * Search on the Weekly Plan: by payee/category name, or by amount.
+ * Search by name or by amount, shared by the Weekly Plan and the list pages.
  *
  * "700" matches any amount from 700.00 to 700.99; "700.50" (with cents)
  * matches exactly. "$1,120" and "1120" are the same search.
  */
 import { parseMoney } from '@shared/money'
 
-export type PlanSearch = {
+export type SearchQuery = {
   /** Lowercased text to find in payee or category names. */
   text: string
   /** The amount searched for, if the query looks like one. */
@@ -15,7 +15,7 @@ export type PlanSearch = {
   exact: boolean
 }
 
-export function parsePlanSearch(query: string): PlanSearch | null {
+export function parseSearch(query: string): SearchQuery | null {
   const q = query.trim()
   if (!q) return null
   const numeric = q.replace(/[$,\s]/g, '')
@@ -27,11 +27,16 @@ export function parsePlanSearch(query: string): PlanSearch | null {
   }
 }
 
-export function amountMatches(search: PlanSearch, cents: number | null | undefined) {
+export function amountMatches(search: SearchQuery, cents: number | null | undefined) {
   if (search.cents === null || cents === null || cents === undefined || cents === 0) return false
   return search.exact ? cents === search.cents : Math.trunc(cents / 100) === Math.trunc(search.cents / 100)
 }
 
-export function textMatches(search: PlanSearch, ...names: string[]) {
+export function textMatches(search: SearchQuery, ...names: string[]) {
   return names.some((n) => n.toLowerCase().includes(search.text))
+}
+
+/** True when any of the names contains the text, or any amount matches. */
+export function matchesSearch(search: SearchQuery, names: (string | null | undefined)[], amounts: (number | null | undefined)[] = []) {
+  return textMatches(search, ...names.filter((n): n is string => !!n)) || amounts.some((c) => amountMatches(search, c))
 }

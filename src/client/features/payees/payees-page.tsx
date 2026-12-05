@@ -8,6 +8,7 @@ import {
   Pencil,
   PiggyBank,
   Plus,
+  Search,
   Trash2,
   Users,
 } from 'lucide-react'
@@ -16,6 +17,7 @@ import { useMemo, useState } from 'react'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { EmptyState } from '@/components/empty-state'
 import { PageHeader } from '@/components/page-header'
+import { SearchInput } from '@/components/search-input'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardHeader, CardTitle } from '@/components/ui/card'
@@ -32,6 +34,7 @@ import { Switch } from '@/components/ui/switch'
 import { accountHooks } from '@/features/accounts/api'
 import { moveId } from '@/lib/crud'
 import { amountSuffix, dueLabel } from '@/lib/format'
+import { matchesSearch, parseSearch } from '@/lib/search'
 import { formatCents, sumCents } from '@shared/money'
 import { dueMonthsOf, typicalMonthlyCents } from '@shared/planning'
 import type { Category, Payee } from '@shared/types'
@@ -59,15 +62,32 @@ export function PayeesPage() {
   })
   const [categoryDialog, setCategoryDialog] = useState<{ open: boolean; category?: Category }>({ open: false })
   const [deleting, setDeleting] = useState<Deleting>()
+  const [filter, setFilter] = useState('')
+  const query = useMemo(() => parseSearch(filter), [filter])
 
   const accountName = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts])
-  const categories = (categoriesQuery.data ?? []).filter((c) => showArchived || !c.archived)
+  const allCategories = (categoriesQuery.data ?? []).filter((c) => showArchived || !c.archived)
   const allPayees = payeesQuery.data ?? []
   const archivedCount =
     allPayees.filter((p) => p.archived).length + (categoriesQuery.data ?? []).filter((c) => c.archived).length
 
-  const payeesIn = (categoryId: number) =>
-    allPayees.filter((p) => p.categoryId === categoryId && (showArchived || !p.archived))
+  const payeesIn = (category: Category) => {
+    const payees = allPayees.filter((p) => p.categoryId === category.id && (showArchived || !p.archived))
+    // A category whose name matches shows all its payees.
+    if (!query || matchesSearch(query, [category.name])) return payees
+    return payees.filter((p) =>
+      matchesSearch(
+        query,
+        [p.name, p.notes, p.defaultAccountId ? accountName.get(p.defaultAccountId) : null],
+        [p.defaultAmountCents],
+      ),
+    )
+  }
+  // While searching, hide categories with nothing to show. Reordering is off then,
+  // since moving within a filtered list would skip the hidden items.
+  const categories = query
+    ? allCategories.filter((c) => matchesSearch(query, [c.name]) || payeesIn(c).length > 0)
+    : allCategories
 
   const monthlyTotal = sumCents(allPayees.filter((p) => !p.archived).map(typicalMonthlyCents))
   const isLoading = categoriesQuery.isLoading || payeesQuery.isLoading
@@ -82,7 +102,7 @@ export function PayeesPage() {
             <Button variant="outline" onClick={() => setCategoryDialog({ open: true })}>
               <FolderPlus /> Add category
             </Button>
-            <Button onClick={() => setPayeeDialog({ open: true })} disabled={!categories.length}>
+            <Button onClick={() => setPayeeDialog({ open: true })} disabled={!allCategories.length}>
               <Plus /> Add payee
             </Button>
           </>
@@ -90,17 +110,22 @@ export function PayeesPage() {
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="text-sm text-muted-foreground">
-          Typical month: <span title="Per-payday amounts are counted about 4.33 times a month" className="font-medium text-foreground tabular-nums">{formatCents(monthlyTotal)}</span>
-        </div>
-        {archivedCount > 0 && (
-          <div className="flex items-center gap-2">
-            <Switch id="show-archived" checked={showArchived} onCheckedChange={setShowArchived} />
-            <Label htmlFor="show-archived" className="text-muted-foreground">
-              Show archived ({archivedCount})
-            </Label>
-          </div>
+        {allCategories.length > 0 && (
+          <SearchInput value={filter} onChange={setFilter} placeholder="Search payee, category or amount…" label="Search payees" />
         )}
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <div className="text-sm text-muted-foreground">
+            Typical month: <span title="Per-payday amounts are counted about 4.33 times a month" className="font-medium text-foreground tabular-nums">{formatCents(monthlyTotal)}</span>
+          </div>
+          {archivedCount > 0 && (
+            <div className="flex items-center gap-2">
+              <Switch id="show-archived" checked={showArchived} onCheckedChange={setShowArchived} />
+              <Label htmlFor="show-archived" className="text-muted-foreground">
+                Show archived ({archivedCount})
+              </Label>
+            </div>
+          )}
+        </div>
       </div>
 
       {isLoading ? (
@@ -109,6 +134,8 @@ export function PayeesPage() {
             <Skeleton key={i} className="h-40 w-full rounded-xl" />
           ))}
         </div>
+      ) : query && categories.length === 0 ? (
+        <EmptyState icon={Search} title="No matches" description={`No payees or categories match “${filter.trim()}”.`} />
       ) : categories.length === 0 ? (
         <EmptyState
           icon={Users}
@@ -123,7 +150,7 @@ export function PayeesPage() {
       ) : (
         <div className="space-y-4">
           {categories.map((category, catIndex) => {
-            const payees = payeesIn(category.id)
+            const payees = payeesIn(category)
             const subtotal = sumCents(payees.filter((p) => !p.archived).map(typicalMonthlyCents))
             return (
               <Card key={category.id} className="gap-0 py-0">
@@ -154,7 +181,7 @@ export function PayeesPage() {
                           <Pencil /> Rename
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                          disabled={catIndex === 0}
+                          disabled={!!query || catIndex === 0}
                           onClick={() => {
                             const ids = moveId(categories, catIndex, -1)
                             if (ids) reorderCategories.mutate(ids)
@@ -163,7 +190,7 @@ export function PayeesPage() {
                           <ArrowUp /> Move up
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                          disabled={catIndex === categories.length - 1}
+                          disabled={!!query || catIndex === categories.length - 1}
                           onClick={() => {
                             const ids = moveId(categories, catIndex, 1)
                             if (ids) reorderCategories.mutate(ids)
@@ -235,30 +262,34 @@ export function PayeesPage() {
                           )}
                         </div>
                         <div className="flex items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label="Move up"
-                            disabled={index === 0}
-                            onClick={() => {
-                              const ids = moveId(payees, index, -1)
-                              if (ids) reorderPayees.mutate(ids)
-                            }}
-                          >
-                            <ArrowUp />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label="Move down"
-                            disabled={index === payees.length - 1}
-                            onClick={() => {
-                              const ids = moveId(payees, index, 1)
-                              if (ids) reorderPayees.mutate(ids)
-                            }}
-                          >
-                            <ArrowDown />
-                          </Button>
+                          {!query && (
+                            <>
+                              <Button
+                                variant="ghost"
+                                size="icon-xs"
+                                aria-label="Move up"
+                                disabled={index === 0}
+                                onClick={() => {
+                                  const ids = moveId(payees, index, -1)
+                                  if (ids) reorderPayees.mutate(ids)
+                                }}
+                              >
+                                <ArrowUp />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon-xs"
+                                aria-label="Move down"
+                                disabled={index === payees.length - 1}
+                                onClick={() => {
+                                  const ids = moveId(payees, index, 1)
+                                  if (ids) reorderPayees.mutate(ids)
+                                }}
+                              >
+                                <ArrowDown />
+                              </Button>
+                            </>
+                          )}
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <Button variant="ghost" size="icon-xs" aria-label={`Actions for ${payee.name}`}>
