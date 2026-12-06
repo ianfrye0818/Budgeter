@@ -36,4 +36,19 @@ describe('/api/funds', () => {
     })
     expect((await t.get('/funds?asOf=nope')).status).toBe(400)
   })
+
+  it('reports what each fund carries into a month', async () => {
+    const t = createTestApp()
+    await t.post('/income-sources', { name: 'Jamie', amountCents: 90000, frequency: 'weekly', anchorDate: '2026-11-06' })
+    const cat = (await t.post<Category>('/categories', { name: 'Food' })).body
+    const groceries = (
+      await t.post<Payee>('/payees', { categoryId: cat.id, name: 'Groceries', isFund: true, defaultAmountCents: 30000, defaultMode: 'per_payday' })
+    ).body
+    await t.post('/months/2026-11', { fill: 'defaults' }) // 4 x $300 in November
+    await t.post('/transactions', { date: '2026-11-10', payeeId: groceries.id, amountCents: 93000 })
+
+    const res = await t.get<{ payeeId: number; carriedCents: number }[]>('/funds/carried?month=2026-12')
+    expect(res.body).toEqual([{ payeeId: groceries.id, carriedCents: 120000 - 93000 }])
+    expect((await t.get('/funds/carried?month=2026-13')).status).toBe(400)
+  })
 })

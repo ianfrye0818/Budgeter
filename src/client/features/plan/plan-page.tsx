@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/page-header'
 import { SearchInput } from '@/components/search-input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { useFunds } from '@/features/funds/api'
+import { useFunds, useFundsCarried } from '@/features/funds/api'
 import { PayeeDialog } from '@/features/payees/payee-dialog'
 import { currentMonth, YEAR_MONTH_RE, type YearMonth } from '@shared/dates'
 import { summarizeActuals, summarizePlan } from '@shared/planning'
@@ -94,6 +94,9 @@ function PlanBody({ plan, mode, search }: { plan: MonthPlan; mode: GridMode; sea
   const [cell, setCell] = useState<CellRef>()
   const { data: funds } = useFunds()
   const fundBalances = useMemo(() => new Map(funds?.map((f) => [f.payeeId, f.balanceCents])), [funds])
+  // Balances carried into this month, to tell when a fund's plan is short of full or over it (D78).
+  const { data: carried } = useFundsCarried(plan.month.id)
+  const fundCarried = useMemo(() => carried && new Map(carried.map((f) => [f.payeeId, f.carriedCents])), [carried])
 
   return (
     <>
@@ -107,6 +110,7 @@ function PlanBody({ plan, mode, search }: { plan: MonthPlan; mode: GridMode; sea
         mode={mode}
         search={search}
         fundBalances={fundBalances}
+        fundCarried={fundCarried}
         onCellDetails={setCell}
         renderPaydayActions={(id) => {
           const payday = plan.paydays.find((p) => p.id === id)

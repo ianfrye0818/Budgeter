@@ -1,7 +1,8 @@
-import { TriangleAlert } from 'lucide-react'
+import { CircleArrowUp, TriangleAlert } from 'lucide-react'
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatCents } from '@shared/money'
+import type { FundMonthCheck } from '@shared/planning'
 import type { Payee } from '@shared/types'
 
 /** Why we expected this amount, in the payee's own terms. */
@@ -48,6 +49,48 @@ export function ShortfallWarning({
         </button>
       </TooltipTrigger>
       <TooltipContent side="left" className="max-w-64 text-left">
+        {message}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** Hover text for a sinking fund that's short of full or over it. */
+function fundMessage(payee: Payee, c: FundMonthCheck, paydayCount: number) {
+  const full =
+    c.kind === 'goal'
+      ? `saving ${formatCents(c.expectedCents)} a month toward ${formatCents(c.fullCents)}`
+      : `a full month is ${expectation(payee, c.fullCents, paydayCount)}`
+  const sum = c.carriedCents
+    ? `${formatCents(c.carriedCents)} ${c.kind === 'goal' ? 'saved' : c.carriedCents < 0 ? 'overspent last month' : 'carried over'} + ${formatCents(c.plannedCents)} planned = ${formatCents(c.carriedCents + c.plannedCents)}`
+    : `${formatCents(c.plannedCents)} planned`
+  if (c.overCents > 0) {
+    const where = c.kind === 'goal' ? `past ${formatCents(c.fullCents)}` : 'over a full month'
+    return `${payee.name}: ${full}. ${sum}, ${formatCents(c.overCents)} ${where}. You could plan ${formatCents(c.overCents)} less and use it elsewhere.`
+  }
+  return `${payee.name}: ${full}. ${sum}, ${formatCents(c.shortCents)} short${c.carriedCents ? ` (${formatCents(c.neededCents)} needed this month)` : ''}.`
+}
+
+/**
+ * A sinking fund's month check (D78): amber triangle when the plan leaves it
+ * short of full, an arrow when the plan pushes it past full.
+ */
+export function FundWarning({ payee, check, paydayCount }: { payee: Payee; check: FundMonthCheck; paydayCount: number }) {
+  const over = check.overCents > 0
+  const message = fundMessage(payee, check, paydayCount)
+  const Icon = over ? CircleArrowUp : TriangleAlert
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={message}
+          className={`inline-flex shrink-0 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/60 ${over ? 'text-sky-600 dark:text-sky-400' : 'text-warning'}`}
+        >
+          <Icon className="size-3.5" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="left" className="max-w-72 text-left">
         {message}
       </TooltipContent>
     </Tooltip>

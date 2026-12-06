@@ -5,9 +5,9 @@ import { GridCell } from '@/components/grid-cell'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { formatDate, todayISO } from '@shared/dates'
+import { formatDate, monthEnd, todayISO } from '@shared/dates'
 import { formatCents, formatPlain } from '@shared/money'
-import { allocationActual, allocKey, expectedForMonth, summarizeActuals, summarizePlan } from '@shared/planning'
+import { allocationActual, allocKey, checkFundMonth, expectedForMonth, summarizeActuals, summarizePlan } from '@shared/planning'
 import type { MonthPlan, Payee, PlanAllocation } from '@shared/types'
 
 import { useUpsertAllocation } from './api'
@@ -17,7 +17,7 @@ import { IncomePopover } from './income-popover'
 import { LeftBadge, VarianceBadge } from './left-badge'
 import { amountMatches, parseSearch, textMatches } from '@/lib/search'
 import { RolloverPopover } from './rollover-popover'
-import { ShortfallWarning } from './shortfall-warning'
+import { FundWarning, ShortfallWarning } from './shortfall-warning'
 
 export type GridMode = 'plan' | 'actual'
 
@@ -33,12 +33,14 @@ type Props = {
   onCellDetails?: (cell: CellRef) => void
   /** Current balance of each sinking fund, by payee id. */
   fundBalances?: Map<number, number>
+  /** Each sinking fund's balance carried into this month, by payee id. */
+  fundCarried?: Map<number, number>
   /** Show only payees matching this name or amount (see lib/search). */
   search?: string
 }
 
 /** Payee rows × payday columns. Each payday column should end at $0 left. */
-export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, onCellDetails, fundBalances, search = '' }: Props) {
+export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, onCellDetails, fundBalances, fundCarried, search = '' }: Props) {
   const month = plan.month.id
   const actualMode = mode === 'actual'
   const upsert = useUpsertAllocation(month)
@@ -278,9 +280,26 @@ export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, 
                   const row = rowOf.get(payee.id) ?? 0
                   const plannedTotal = summary.payeePlanned.get(payee.id) ?? 0
                   const actualTotal = actuals.payeeActual.get(payee.id)
+                  // A fund that starts after this month has nothing to check yet.
+                  const notStarted = payee.isFund && !!payee.fundOpeningDate && monthEnd(month) <= payee.fundOpeningDate
                   // Planned less than the payee's setup expects for this month?
-                  const expected = expectedForMonth(payee, plan.paydays.length, monthNumber)
-                  const short = expected !== null && plannedTotal < expected
+                  const expected = notStarted ? null : expectedForMonth(payee, plan.paydays.length, monthNumber)
+                  // Sinking funds count what they already hold, and can also be over full (D78).
+                  const carried = payee.isFund && !notStarted ? fundCarried?.get(payee.id) : undefined
+                  const fund =
+                    carried === undefined
+                      ? null
+                      : checkFundMonth(
+                          payee,
+                          plan.paydays.length,
+                          monthNumber,
+                          carried,
+                          // Only paydays after the fund's starting date add to it.
+                          plan.paydays
+                            .filter((p) => !payee.fundOpeningDate || p.date > payee.fundOpeningDate)
+                            .reduce((sum, p) => sum + (at(p.id, payee.id)?.plannedCents ?? 0), 0),
+                        )
+                  const short = fund ? fund.shortCents > 0 : expected !== null && plannedTotal < expected
                   return (
                     <tr key={payee.id} className="group/row hover:bg-grid-hover">
                       <th
@@ -399,7 +418,9 @@ export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, 
                           </div>
                         ) : (
                           <div className="flex items-center justify-end gap-1.5">
-                            {short && (
+                            {fund && (fund.shortCents > 0 || fund.overCents > 0) ? (
+                              <FundWarning payee={payee} check={fund} paydayCount={plan.paydays.length} />
+                            ) : short && expected !== null && (
                               <ShortfallWarning
                                 payee={payee}
                                 planned={plannedTotal}
