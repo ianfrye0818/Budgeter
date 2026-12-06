@@ -301,3 +301,30 @@ export type AuthStatus = {
   authenticated: boolean
   user: AuthUser | null
 }
+
+// ---- Database backup, restore & reset ------------------------------------
+
+export type DatabaseSummary = {
+  accounts: number
+  categories: number
+  payees: number
+  incomeSources: number
+  months: number
+  paydays: number
+  allocations: number
+  transactions: number
+  debts: number
+  debtSnapshots: number
+  importRules: number
+  importFiles: number
+}
+
+export type DatabaseRestorePreview = {
+  summary: DatabaseSummary
+  firstMonth: YearMonth | null
+  lastMonth: YearMonth | null
+}
+
+export type DatabaseResetResult = {
+  summary: DatabaseSummary
+}

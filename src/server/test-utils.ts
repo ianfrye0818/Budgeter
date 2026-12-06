@@ -5,7 +5,7 @@ import { MIGRATIONS_DIR } from './paths'
 
 export function createTestApp({ seed = false, auth = false } = {}) {
   const { db, sqlite } = openDb({ filename: ':memory:', migrationsFolder: MIGRATIONS_DIR, seed })
-  const app = createApp(db, { auth })
+  const app = createApp(db, { auth, migrationsFolder: MIGRATIONS_DIR })
   let cookie: string | undefined
   let lastResHeaders: Headers | undefined
 
