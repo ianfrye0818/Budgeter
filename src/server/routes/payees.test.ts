@@ -44,6 +44,24 @@ describe('/api/payees', () => {
     expect(upd.body).toMatchObject({ isFund: true, notes: null })
   })
 
+  it('a savings goal is always a fund, needs an amount, and only it keeps a date', async () => {
+    const { t, housing } = await setup()
+    expect((await t.post('/payees', { categoryId: housing.id, name: 'Trip', defaultMode: 'goal' })).status).toBe(400)
+    const goal = await t.post<Payee>('/payees', {
+      categoryId: housing.id,
+      name: 'Vacation',
+      defaultMode: 'goal',
+      defaultAmountCents: 300000,
+      goalDate: '2027-06-15',
+    })
+    expect(goal.status).toBe(201)
+    expect(goal.body).toMatchObject({ isFund: true, goalDate: '2027-06-15' })
+    const off = await t.patch<Payee>(`/payees/${goal.body.id}`, { isFund: false })
+    expect(off.body.isFund).toBe(true)
+    const monthly = await t.patch<Payee>(`/payees/${goal.body.id}`, { defaultMode: 'monthly' })
+    expect(monthly.body).toMatchObject({ defaultMode: 'monthly', goalDate: null })
+  })
+
   it('rejects unknown categories and bad values', async () => {
     const { t } = await setup()
     expect((await t.post('/payees', { categoryId: 999, name: 'X' })).status).toBe(400)

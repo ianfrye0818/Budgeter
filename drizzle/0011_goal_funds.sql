@@ -1,0 +1,1 @@
+ALTER TABLE `payees` ADD `goal_date` text;

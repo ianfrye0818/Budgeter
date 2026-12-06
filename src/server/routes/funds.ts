@@ -88,8 +88,9 @@ export function fundRoutes(db: DB) {
   /**
    * /api/funds/carried?month=YYYY-MM — what each fund carries into that month (D78).
    * For a month still ahead, rolling funds are assumed to spend a full month
-   * (so planning less to use up a leftover clears it), and funds saving for a
-   * bill to pay it in the month it's due.
+   * (so planning less to use up a leftover clears it), funds saving for a
+   * bill to pay it in the month it's due, and savings goals to spend only
+   * what's already logged.
    */
   r.get('/carried', (c) => {
     const month = c.req.query('month') ?? ''
@@ -108,6 +109,8 @@ export function fundRoutes(db: DB) {
       carriedCents: carriedInto(opening, contributions, spending, month, today, (m, contributed) => {
         const n = paydayCount.get(m)
         if (!n) return contributed // month not started: nothing in, nothing out
+        // A savings goal has no set spending; only what's logged comes out (D79).
+        if (f.defaultMode === 'goal') return 0
         // A bill fund pays the bill in a month it's due; a rolling fund spends a full month.
         if (f.defaultMode === 'periodic') return isDueMonth(f, Number(m.slice(5, 7))) ? f.defaultAmountCents : 0
         return expectedForMonth({ ...f, archived: false }, n, Number(m.slice(5, 7))) ?? contributed

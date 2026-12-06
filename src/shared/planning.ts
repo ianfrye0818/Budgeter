@@ -109,6 +109,8 @@ export function fillFromDefaults(
   const writes: AllocationWrite[] = []
   for (const payee of payees) {
     if (payee.archived || payee.defaultAmountCents <= 0 || alreadyPlanned.has(payee.id)) continue
+    // A savings goal has no set contribution: you put in what you can (D79).
+    if (payee.defaultMode === 'goal') continue
     if (payee.defaultMode === 'per_payday') {
       for (const p of paydays) writes.push({ paydayId: p.id, payeeId: payee.id, plannedCents: payee.defaultAmountCents })
     } else if (payee.defaultMode === 'periodic') {
@@ -144,7 +146,8 @@ export function fillFromDefaults(
  * - more paydays now: per-payday items repeat (their typical amount, or the
  *   last value), monthly bills get nothing extra.
  * Periodic bills paid in one lump are never copied (last month's lump
- * belongs to last month); use fillFromDefaults for those.
+ * belongs to last month); use fillFromDefaults for those. Savings goals
+ * aren't copied either: what went in last month was whatever you could spare.
  */
 export function copyPlan(
   previous: { paydayIds: number[]; allocations: Pick<PlanAllocation, 'paydayId' | 'payeeId' | 'plannedCents'>[] },
@@ -169,7 +172,7 @@ export function copyPlan(
   const writes: AllocationWrite[] = []
   for (const [payeeId, prev] of byPayee) {
     const payee = payeeById.get(payeeId)
-    if (!payee || payee.archived || isPeriodicLump(payee)) continue
+    if (!payee || payee.archived || isPeriodicLump(payee) || payee.defaultMode === 'goal') continue
     const perPayday = payee.defaultMode === 'per_payday'
     const next = new Array<number>(m).fill(0)
     for (let i = 0; i < Math.min(n, m); i++) next[i] = prev[i]
@@ -194,8 +197,12 @@ export function splitAcross(totalCents: number, chosen: number[], allPaydayIds: 
   return allPaydayIds.map((paydayId) => ({ paydayId, payeeId, plannedCents: amount.get(paydayId) ?? 0 }))
 }
 
-/** Rough monthly cost of a payee: per-payday amounts count ~4.33 times (52 weeks / 12). */
+/**
+ * Rough monthly cost of a payee: per-payday amounts count ~4.33 times (52 weeks / 12).
+ * A savings goal has no monthly cost; its amount is a target, not a bill.
+ */
 export function typicalMonthlyCents(p: Pick<Payee, 'defaultAmountCents' | 'defaultMode' | 'intervalMonths'>) {
+  if (p.defaultMode === 'goal') return 0
   if (p.defaultMode === 'per_payday') return Math.round((p.defaultAmountCents * 52) / 12)
   if (p.defaultMode === 'periodic') return Math.round(p.defaultAmountCents / p.intervalMonths)
   return p.defaultAmountCents
@@ -360,6 +367,8 @@ export function expectedForMonth(
   month: number,
 ): number | null {
   if (p.archived || p.defaultAmountCents <= 0) return null
+  // A savings goal never expects a set amount, so it's never "short" (D79).
+  if (p.defaultMode === 'goal') return null
   if (p.defaultMode === 'per_payday') return p.defaultAmountCents * paydayCount
   if (p.defaultMode === 'periodic') {
     if (p.billPlan === 'save') return Math.round(p.defaultAmountCents / p.intervalMonths)
@@ -372,8 +381,9 @@ export type FundMonthCheck = {
   /**
    * 'month': a rolling fund (Groceries) is full with one month's worth.
    * 'goal': a fund saving toward a bill (Christmas) is full at the bill amount.
+   * 'target': a savings goal (vacation) is full at its goal; it's never short (D79).
    */
-  kind: 'month' | 'goal'
+  kind: 'month' | 'goal' | 'target'
   /** What "full" is this month. */
   fullCents: number
   /** The payee's usual amount for the month (for 'goal', the monthly share). */
@@ -386,6 +396,8 @@ export type FundMonthCheck = {
   shortCents: number
   /** Planned money beyond full (never more than what's planned). */
   overCents: number
+  /** Carried + planned reaches full (within a dollar). */
+  funded: boolean
 }
 
 /**
@@ -402,6 +414,21 @@ export function checkFundMonth(
   plannedCents: number,
 ): FundMonthCheck | null {
   if (!p.isFund || isPeriodicLump(p)) return null
+  if (p.defaultMode === 'goal') {
+    if (p.archived || p.defaultAmountCents <= 0) return null
+    const fullCents = p.defaultAmountCents
+    return {
+      kind: 'target',
+      fullCents,
+      expectedCents: 0,
+      carriedCents,
+      plannedCents,
+      neededCents: Math.max(0, fullCents - carriedCents),
+      shortCents: 0,
+      overCents: overFull(fullCents, carriedCents, plannedCents),
+      funded: fullCents - (carriedCents + plannedCents) < 100,
+    }
+  }
   const expectedCents = expectedForMonth(p, paydayCount, month)
   if (expectedCents === null) return null
   const kind = p.defaultMode === 'periodic' ? 'goal' : 'month'
@@ -416,8 +443,39 @@ export function checkFundMonth(
     plannedCents,
     neededCents,
     shortCents: ignoreCents(Math.max(0, neededCents - plannedCents)),
-    overCents: ignoreCents(Math.min(Math.max(0, plannedCents), Math.max(0, carriedCents + plannedCents - fullCents))),
+    overCents: overFull(fullCents, carriedCents, plannedCents),
+    funded: fullCents - (carriedCents + plannedCents) < 100,
   }
+}
+
+const overFull = (fullCents: number, carriedCents: number, plannedCents: number) =>
+  ignoreCents(Math.min(Math.max(0, plannedCents), Math.max(0, carriedCents + plannedCents - fullCents)))
+
+/**
+ * A savings goal whose date is before this month is done (D79): the money was
+ * likely spent, so the plan stops checking it until a new goal is set.
+ */
+export function goalPassed(p: Pick<Payee, 'defaultMode' | 'goalDate'>, ym: YearMonth) {
+  return p.defaultMode === 'goal' && !!p.goalDate && p.goalDate < `${ym}-01`
+}
+
+/**
+ * Rough amount per paycheck to reach a savings goal by its date: what's left
+ * divided by the paydays from `from` through the goal date (D79). The caller
+ * passes the projected balance (planned contributions included) and starts
+ * `from` after the paydays already planned, so the two don't overlap.
+ * Null when there's no date, nothing left to save, or no paydays left.
+ */
+export function goalPace(
+  goal: { goalCents: number; goalDate: ISODate | null; balanceCents: number },
+  payDates: (from: ISODate, to: ISODate) => ISODate[],
+  from: ISODate,
+): { perPaydayCents: number; paydays: number } | null {
+  const left = goal.goalCents - goal.balanceCents
+  if (!goal.goalDate || left <= 0 || goal.goalDate < from) return null
+  const paydays = payDates(from, goal.goalDate).length
+  if (!paydays) return null
+  return { perPaydayCents: Math.ceil(left / paydays), paydays }
 }
 
 /** Under a dollar off is rounding ($654 planned for a $653.65 bill), not worth a warning. */

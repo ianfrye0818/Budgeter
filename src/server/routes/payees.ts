@@ -25,12 +25,22 @@ export function payeeRoutes(db: DB) {
     if (p.defaultMode === 'periodic' && !p.dueMonth) badRequest('Pick a month this bill is due')
   }
 
+  /**
+   * A savings goal is always a sinking fund and needs a goal amount (D79).
+   * Other modes don't keep a goal date.
+   */
+  function goalFields(p: { defaultMode?: string; defaultAmountCents?: number }) {
+    if (p.defaultMode !== 'goal') return { goalDate: null }
+    if (!p.defaultAmountCents || p.defaultAmountCents <= 0) badRequest('Enter a goal amount')
+    return { isFund: true }
+  }
+
   r.post('/', async (c) => {
     const input = await body(c, payeeCreate)
     assertCategory(input.categoryId)
     assertPeriodic(input)
     const sortOrder = input.sortOrder ?? countRows(db, payees)
-    const row = db.insert(payees).values({ ...input, sortOrder }).returning().get()
+    const row = db.insert(payees).values({ ...input, ...goalFields(input), sortOrder }).returning().get()
     return c.json(row, 201)
   })
 
@@ -41,7 +51,8 @@ export function payeeRoutes(db: DB) {
     const existing = db.select().from(payees).where(eq(payees.id, id)).get()
     if (!existing) notFound('Payee')
     assertPeriodic({ ...existing, ...input })
-    return c.json(db.update(payees).set(input).where(eq(payees.id, id)).returning().get())
+    const goal = goalFields({ ...existing, ...input })
+    return c.json(db.update(payees).set({ ...input, ...goal }).where(eq(payees.id, id)).returning().get())
   })
 
   // Deleting would cascade-delete budget history, so only allow it when there is none.

@@ -61,9 +61,10 @@ export const payees = sqliteTable(
     /**
      * 'monthly' = split one amount across paydays (rent); 'per_payday' = same
      * amount every payday (groceries); 'periodic' = due every N months
-     * (car taxes yearly, auto insurance every 6 months).
+     * (car taxes yearly, auto insurance every 6 months); 'goal' = a savings
+     * goal (vacation): defaultAmountCents is the goal, no set contribution.
      */
-    defaultMode: text('default_mode', { enum: ['monthly', 'per_payday', 'periodic'] })
+    defaultMode: text('default_mode', { enum: ['monthly', 'per_payday', 'periodic', 'goal'] })
       .notNull()
       .default('monthly'),
     /** Periodic bills: how often, in months (3, 4, 6 or 12). */
@@ -78,6 +79,8 @@ export const payees = sqliteTable(
     billPlan: text('yearly_plan', { enum: ['save', 'lump'] })
       .notNull()
       .default('save'),
+    /** Savings goals: optional date to have the goal saved by. */
+    goalDate: text('goal_date'),
     /** Day of month the bill is due (1-31), used to decide which paydays fund it. */
     dueDay: integer('due_day'),
     /** Sinking fund: planned = contribution, actual = spending from the fund. */

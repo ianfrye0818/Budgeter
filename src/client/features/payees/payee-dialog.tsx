@@ -45,6 +45,7 @@ const FREQUENCY_CHOICES = [
   { value: 'every-4', label: 'Every 4 months', mode: 'periodic', interval: 4 },
   { value: 'every-6', label: 'Every 6 months (semi-annual)', mode: 'periodic', interval: 6 },
   { value: 'every-12', label: 'Per year', mode: 'periodic', interval: 12 },
+  { value: 'goal', label: 'Savings goal', mode: 'goal', interval: 12 },
 ] as const satisfies readonly { value: string; label: string; mode: DefaultMode; interval: number }[]
 
 const MONTH_NAMES = Array.from({ length: 12 }, (_, i) =>
@@ -117,6 +118,7 @@ function PayeeForm({
   const [dueDay, setDueDay] = useState(payee?.dueDay ? String(payee.dueDay) : '')
   const [dueMonth, setDueMonth] = useState(payee?.dueMonth ? String(payee.dueMonth) : '')
   const [billPlan, setBillPlan] = useState<BillPlan>(payee?.billPlan ?? 'save')
+  const [goalDate, setGoalDate] = useState(payee?.goalDate ?? '')
   const [accountId, setAccountId] = useState(payee?.defaultAccountId ? String(payee.defaultAccountId) : NONE)
   const [isFund, setIsFund] = useState(payee?.isFund ?? false)
   const [opening, setOpening] = useState<number | null>(payee?.fundOpeningCents ?? null)
@@ -127,6 +129,7 @@ function PayeeForm({
   const dueDayInvalid = dueDayNumber !== null && !(Number.isInteger(dueDayNumber) && dueDayNumber >= 1 && dueDayNumber <= 31)
 
   const periodic = mode === 'periodic'
+  const goal = mode === 'goal'
   const frequency = periodic ? `every-${intervalMonths}` : mode
   const dueMonths = periodic && dueMonth ? dueMonthsOf({ dueMonth: Number(dueMonth), intervalMonths }) : []
   const otherDueMonths = dueMonths.filter((m) => m !== Number(dueMonth))
@@ -136,7 +139,9 @@ function PayeeForm({
     if (!choice) return
     setMode(choice.mode)
     setIntervalMonths(choice.interval)
-    if (choice.mode === 'periodic' && billPlan === 'save') setIsFund(true)
+    // Saving up (month by month or toward a goal) is what a sinking fund tracks.
+    if (choice.mode === 'goal' || (choice.mode === 'periodic' && billPlan === 'save')) setIsFund(true)
+    else if (mode === 'goal') setIsFund(payee?.isFund ?? false)
   }
 
   function chooseBillPlan(plan: BillPlan) {
@@ -153,10 +158,11 @@ function PayeeForm({
       categoryId: Number(categoryId),
       defaultAmountCents: amount ?? 0,
       defaultMode: mode,
-      dueDay: dueDayNumber,
+      dueDay: goal ? null : dueDayNumber,
       intervalMonths,
       dueMonth: periodic ? Number(dueMonth) : null,
       billPlan,
+      goalDate: goal && goalDate ? goalDate : null,
       defaultAccountId: accountId === NONE ? null : Number(accountId),
       isFund,
       fundOpeningCents: isFund ? (opening ?? 0) : 0,
@@ -238,7 +244,7 @@ function PayeeForm({
         </div>
 
         <div className="grid gap-2">
-          <Label htmlFor="payee-amount">Typical amount</Label>
+          <Label htmlFor="payee-amount">{goal ? 'Goal amount' : 'Typical amount'}</Label>
           <MoneyInput id="payee-amount" value={amount} onChange={setAmount} placeholder="0" />
         </div>
 
@@ -263,7 +269,9 @@ function PayeeForm({
             ? 'Split across the paydays before the due day (like rent or a car payment).'
             : mode === 'per_payday'
               ? 'The same amount comes out of every payday (like groceries or gas).'
-              : intervalMonths === 12
+              : goal
+                ? 'Save toward it when you can (like a vacation). Nothing is planned for you, and it turns blue on the Weekly Plan once it’s fully funded.'
+                : intervalMonths === 12
                 ? 'Paid once a year (like car taxes or an annual subscription).'
                 : `Paid every ${intervalMonths} months (like auto insurance).`}
         </p>
@@ -291,17 +299,33 @@ function PayeeForm({
           </div>
         )}
 
-        <div className={periodic ? 'grid content-start gap-2' : 'grid gap-2 sm:col-span-2'}>
-          <Label htmlFor="payee-due">{periodic ? 'Due day' : 'Due day of month'}</Label>
-          <Input
-            id="payee-due"
-            inputMode="numeric"
-            value={dueDay}
-            onChange={(e) => setDueDay(e.target.value.replace(/\D/g, ''))}
-            placeholder="Optional, 1–31"
-            aria-invalid={dueDayInvalid || undefined}
-          />
-        </div>
+        {goal ? (
+          <div className="grid gap-2 sm:col-span-2">
+            <Label htmlFor="payee-goal-date">Have it by</Label>
+            <Input
+              id="payee-goal-date"
+              type="date"
+              value={goalDate}
+              onChange={(e) => setGoalDate(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              Optional. With a date, Sinking Funds shows about how much per paycheck gets you there. After the date,
+              set the next goal here and any leftover counts toward it.
+            </p>
+          </div>
+        ) : (
+          <div className={periodic ? 'grid content-start gap-2' : 'grid gap-2 sm:col-span-2'}>
+            <Label htmlFor="payee-due">{periodic ? 'Due day' : 'Due day of month'}</Label>
+            <Input
+              id="payee-due"
+              inputMode="numeric"
+              value={dueDay}
+              onChange={(e) => setDueDay(e.target.value.replace(/\D/g, ''))}
+              placeholder="Optional, 1–31"
+              aria-invalid={dueDayInvalid || undefined}
+            />
+          </div>
+        )}
 
         {periodic && (
           <div className="grid gap-2 sm:col-span-2" role="radiogroup" aria-label="How to budget it">
@@ -344,10 +368,12 @@ function PayeeForm({
           <div className="space-y-1">
             <Label htmlFor="payee-fund">Sinking fund</Label>
             <p className="text-sm text-muted-foreground">
-              Money you set aside that builds up month to month (Christmas, vacation, car repairs).
+              {goal
+                ? 'A savings goal is always a sinking fund.'
+                : 'Money you set aside that builds up month to month (Christmas, vacation, car repairs).'}
             </p>
           </div>
-          <Switch id="payee-fund" checked={isFund} onCheckedChange={setIsFund} />
+          <Switch id="payee-fund" checked={isFund} onCheckedChange={setIsFund} disabled={goal} />
         </div>
         {isFund && (
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -385,7 +411,7 @@ function PayeeForm({
         </Button>
         <Button
           type="submit"
-          disabled={create.isPending || update.isPending || !name.trim() || !categoryId || dueDayInvalid || (periodic && !dueMonth)}
+          disabled={create.isPending || update.isPending || !name.trim() || !categoryId || (!goal && dueDayInvalid) || (periodic && !dueMonth) || (goal && !amount)}
         >
           {payee ? 'Save' : 'Add payee'}
         </Button>
