@@ -229,3 +229,12 @@ export const authPasswordChange = z.object({
 export type AuthSetup = z.input<typeof authSetup>
 export type AuthLogin = z.input<typeof authLogin>
 export type AuthPasswordChange = z.input<typeof authPasswordChange>
+
+// Database reset
+export const databaseReset = z.object({
+  keepAccounts: z.boolean().default(false),
+  keepPayees: z.boolean().default(false),
+  keepIncome: z.boolean().default(false),
+  keepImportRules: z.boolean().default(false),
+})
+export type DatabaseReset = z.input<typeof databaseReset>

@@ -12,4 +12,5 @@ export const qk = {
   trends: ['trends'] as const,
   funds: ['funds'] as const,
   debts: ['debts'] as const,
+  databaseSummary: ['database-summary'] as const,
 }

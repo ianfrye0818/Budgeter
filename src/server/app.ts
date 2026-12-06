@@ -17,6 +17,7 @@ import { accountRoutes } from './routes/accounts'
 import { actualsImportRoutes } from './routes/actuals-import'
 import { authRoutes } from './routes/auth'
 import { categoryRoutes } from './routes/categories'
+import { databaseRoutes } from './routes/database'
 import { debtRoutes } from './routes/debts'
 import { fundRoutes } from './routes/funds'
 import { importRoutes } from './routes/import'
@@ -31,6 +32,8 @@ import { payeeRoutes } from './routes/payees'
 export type CreateAppOptions = {
   /** Require a signed-in account for all API routes except /health and /auth/*. Default true. */
   auth?: boolean
+  /** Folder containing drizzle-kit SQL migrations (used to upgrade older backups on restore). */
+  migrationsFolder?: string
 }
 
 export function createApp(db: DB, options: CreateAppOptions = {}) {
@@ -55,6 +58,7 @@ export function createApp(db: DB, options: CreateAppOptions = {}) {
   api.route('/funds', fundRoutes(db))
   api.route('/debts', debtRoutes(db))
   api.route('/settings', settingRoutes(db))
+  api.route('/database', databaseRoutes(db, { migrationsFolder: options.migrationsFolder }))
   api.route('/import', importRoutes(db))
   api.route('/actuals-import', actualsImportRoutes(db))
 

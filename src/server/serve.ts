@@ -43,7 +43,7 @@ export function startServer({
   auth = true,
 }: ServerOptions) {
   const { db, sqlite } = openDb({ filename, migrationsFolder })
-  const app = createApp(db, { auth })
+  const app = createApp(db, { auth, migrationsFolder })
   const root = path.resolve(clientDir)
   const indexHtml = path.join(root, 'index.html')
 

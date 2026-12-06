@@ -20,7 +20,7 @@ export const DEFAULT_CATEGORIES = [
 ]
 
 /** On a brand-new database, add starter categories so the app isn't empty. */
-export function seedDefaults(db: DB) {
+export function seedDefaults(db: Pick<DB, 'select' | 'insert'>) {
   const [{ n }] = db.select({ n: count() }).from(categories).all()
   if (n > 0) return
   db.insert(categories)

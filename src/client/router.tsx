@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router'
 
 import { AccountsPage } from '@/features/accounts/accounts-page'
+import { BackupPage } from '@/features/backup/backup-page'
 import { DashboardPage } from '@/features/dashboard/dashboard-page'
 import { DebtsPage } from '@/features/debts/debts-page'
 import { FundsPage } from '@/features/funds/funds-page'
@@ -34,6 +35,7 @@ export const router = createBrowserRouter([
           { path: 'accounts', element: <AccountsPage /> },
           { path: 'income', element: <IncomePage /> },
           { path: 'import', element: <ImportPage /> },
+          { path: 'backup', element: <BackupPage /> },
           { path: '*', element: <NotFound /> },
         ],
       },

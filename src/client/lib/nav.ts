@@ -3,6 +3,7 @@ import {
   BarChart3,
   CalendarRange,
   CreditCard,
+  Database,
   FileSpreadsheet,
   Landmark,
   LayoutDashboard,
@@ -38,6 +39,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { to: '/accounts', label: 'Accounts', icon: Landmark },
       { to: '/income', label: 'Income', icon: Wallet },
       { to: '/import', label: 'Import', icon: FileSpreadsheet },
+      { to: '/backup', label: 'Backup & Reset', icon: Database },
     ],
   },
 ]

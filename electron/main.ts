@@ -8,6 +8,7 @@ import path from 'node:path'
 import { app, BrowserWindow, dialog, Menu, nativeTheme, shell, type MenuItemConstructorOptions } from 'electron'
 
 import { startServer } from '../src/server/serve'
+import { backupSqliteToFile } from '../src/server/services/database'
 
 // Packaged: client + migrations are copied into Resources (see "build" in package.json).
 // Unpackaged (`npm run electron`): use the project's folders.
@@ -29,8 +30,8 @@ async function backupDatabase() {
   })
   if (canceled || !filePath) return
   try {
-    // SQLite's online backup is safe while the app is running.
-    await server.sqlite.backup(filePath)
+    // SQLite's online backup is safe while the app is running and produces a standalone .db file.
+    await backupSqliteToFile(server.sqlite, filePath)
     dialog.showMessageBox({ type: 'info', message: 'Backup saved', detail: filePath })
   } catch (e) {
     dialog.showErrorBox('Backup failed', String(e))
