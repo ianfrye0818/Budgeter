@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   allocationActual,
   budgetDay,
+  checkFundMonth,
   copyPlan,
   fillFromDefaults,
   dueMonthsOf,
@@ -306,5 +307,47 @@ describe('expectedForMonth', () => {
   it('has no expectation without a typical amount, or when archived', () => {
     expect(expectedForMonth(payee(1), 4, 11)).toBeNull()
     expect(expectedForMonth(payee(1, { defaultAmountCents: 500, archived: true }), 4, 11)).toBeNull()
+  })
+})
+
+describe('checkFundMonth', () => {
+  const groceries = payee(1, { isFund: true, defaultMode: 'per_payday', defaultAmountCents: 30000 })
+  const christmas = payee(2, { isFund: true, defaultMode: 'periodic', dueMonth: 12, intervalMonths: 12, defaultAmountCents: 120000 })
+
+  it('a rolling fund is full with one month of its usual amount', () => {
+    expect(checkFundMonth(groceries, 4, 12, 0, 120000)).toMatchObject({ kind: 'month', fullCents: 120000, shortCents: 0, overCents: 0 })
+    expect(checkFundMonth(groceries, 5, 12, 0, 120000)).toMatchObject({ fullCents: 150000, shortCents: 30000 })
+  })
+
+  it('counts money carried in toward full', () => {
+    // $100 left from last month: $1,100 is enough, the usual $1,200 is $100 over.
+    expect(checkFundMonth(groceries, 4, 12, 10000, 110000)).toMatchObject({ neededCents: 110000, shortCents: 0, overCents: 0 })
+    expect(checkFundMonth(groceries, 4, 12, 10000, 120000)).toMatchObject({ overCents: 10000 })
+    // Overspent by $50 last month: it takes $1,250 to be full again.
+    expect(checkFundMonth(groceries, 4, 12, -5000, 120000)).toMatchObject({ neededCents: 125000, shortCents: 5000 })
+  })
+
+  it('ignores less than a dollar either way', () => {
+    expect(checkFundMonth(groceries, 4, 12, 0, 120099)).toMatchObject({ overCents: 0 })
+    expect(checkFundMonth(groceries, 4, 12, 0, 119901)).toMatchObject({ shortCents: 0 })
+  })
+
+  it('over is never more than what is planned', () => {
+    expect(checkFundMonth(groceries, 4, 12, 200000, 30000)).toMatchObject({ neededCents: 0, overCents: 30000 })
+    expect(checkFundMonth(groceries, 4, 12, 200000, 0)).toMatchObject({ shortCents: 0, overCents: 0 })
+  })
+
+  it('a fund saving for a bill is full at the bill amount', () => {
+    expect(checkFundMonth(christmas, 4, 3, 30000, 10000)).toMatchObject({ kind: 'goal', fullCents: 120000, neededCents: 10000, shortCents: 0, overCents: 0 })
+    // Nearly saved: only $50 more needed this month, so the usual $100 is $50 over.
+    expect(checkFundMonth(christmas, 4, 11, 115000, 10000)).toMatchObject({ neededCents: 5000, overCents: 5000 })
+    // Fully saved: nothing needed, no shortfall for planning $0.
+    expect(checkFundMonth(christmas, 4, 11, 120000, 0)).toMatchObject({ neededCents: 0, shortCents: 0, overCents: 0 })
+  })
+
+  it('skips payees that are not funds, have no amount, or are paid when due', () => {
+    expect(checkFundMonth({ ...groceries, isFund: false }, 4, 12, 0, 0)).toBeNull()
+    expect(checkFundMonth({ ...groceries, defaultAmountCents: 0 }, 4, 12, 0, 0)).toBeNull()
+    expect(checkFundMonth({ ...christmas, billPlan: 'lump' }, 4, 12, 0, 0)).toBeNull()
   })
 })

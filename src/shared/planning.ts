@@ -367,3 +367,58 @@ export function expectedForMonth(
   }
   return p.defaultAmountCents
 }
+
+export type FundMonthCheck = {
+  /**
+   * 'month': a rolling fund (Groceries) is full with one month's worth.
+   * 'goal': a fund saving toward a bill (Christmas) is full at the bill amount.
+   */
+  kind: 'month' | 'goal'
+  /** What "full" is this month. */
+  fullCents: number
+  /** The payee's usual amount for the month (for 'goal', the monthly share). */
+  expectedCents: number
+  /** Balance carried in from before this month (negative if overspent). */
+  carriedCents: number
+  plannedCents: number
+  /** What this month's plan should add (never below 0). */
+  neededCents: number
+  shortCents: number
+  /** Planned money beyond full (never more than what's planned). */
+  overCents: number
+}
+
+/**
+ * Is this month's plan for a sinking fund short of full, or over it? (D78)
+ * Money carried in from earlier months counts toward full, so a fund with
+ * leftovers needs less, and planning the usual amount on top of them is "over".
+ * Null for payees that aren't funds, have no usual amount, or are pay-when-due bills.
+ */
+export function checkFundMonth(
+  p: Pick<Payee, 'isFund' | 'defaultAmountCents' | 'defaultMode' | 'intervalMonths' | 'dueMonth' | 'billPlan' | 'archived'>,
+  paydayCount: number,
+  month: number,
+  carriedCents: number,
+  plannedCents: number,
+): FundMonthCheck | null {
+  if (!p.isFund || isPeriodicLump(p)) return null
+  const expectedCents = expectedForMonth(p, paydayCount, month)
+  if (expectedCents === null) return null
+  const kind = p.defaultMode === 'periodic' ? 'goal' : 'month'
+  const fullCents = kind === 'goal' ? p.defaultAmountCents : expectedCents
+  const room = Math.max(0, fullCents - carriedCents)
+  const neededCents = kind === 'goal' ? Math.min(expectedCents, room) : room
+  return {
+    kind,
+    fullCents,
+    expectedCents,
+    carriedCents,
+    plannedCents,
+    neededCents,
+    shortCents: ignoreCents(Math.max(0, neededCents - plannedCents)),
+    overCents: ignoreCents(Math.min(Math.max(0, plannedCents), Math.max(0, carriedCents + plannedCents - fullCents))),
+  }
+}
+
+/** Under a dollar off is rounding ($654 planned for a $653.65 bill), not worth a warning. */
+const ignoreCents = (cents: number) => (cents < 100 ? 0 : cents)

@@ -148,6 +148,9 @@ export type MonthTrend = {
   hasActuals: boolean
 }
 
+/** What a sinking fund carries into a month (D78). */
+export type FundCarried = { payeeId: number; carriedCents: number }
+
 export type Fund = {
   payeeId: number
   name: string
