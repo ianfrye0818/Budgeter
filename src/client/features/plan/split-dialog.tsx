@@ -43,7 +43,10 @@ function SplitForm({ plan, payee, onDone }: { plan: MonthPlan; payee: Payee; onD
   const current = plan.allocations.filter((a) => a.payeeId === payee.id && a.plannedCents)
   const currentTotal = sumCents(current.map((a) => a.plannedCents))
 
-  const [amount, setAmount] = useState<number | null>(currentTotal || payee.defaultAmountCents || null)
+  const [amount, setAmount] = useState<number | null>(
+    // A savings goal's amount is the whole goal, not something to plan this month.
+    currentTotal || (payee.defaultMode === 'goal' ? 0 : payee.defaultAmountCents) || null,
+  )
   const [chosen, setChosen] = useState<number[]>(() =>
     current.length
       ? current.map((a) => a.paydayId)

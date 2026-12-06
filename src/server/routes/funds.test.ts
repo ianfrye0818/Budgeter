@@ -51,4 +51,21 @@ describe('/api/funds', () => {
     expect(res.body).toEqual([{ payeeId: groceries.id, carriedCents: 120000 - 93000 }])
     expect((await t.get('/funds/carried?month=2026-13')).status).toBe(400)
   })
+
+  it('a savings goal carries what was put in, less only what was spent (D79)', async () => {
+    const t = createTestApp()
+    await t.post('/income-sources', { name: 'Jamie', amountCents: 90000, frequency: 'weekly', anchorDate: '2026-11-06' })
+    const cat = (await t.post<Category>('/categories', { name: 'Fun' })).body
+    const trip = (
+      await t.post<Payee>('/payees', { categoryId: cat.id, name: 'Vacation', defaultMode: 'goal', defaultAmountCents: 300000 })
+    ).body
+    const plan = (await t.post<MonthPlan>('/months/2026-11', { fill: 'defaults' })).body
+    expect(plan.allocations.filter((a) => a.payeeId === trip.id && a.plannedCents)).toEqual([]) // nothing filled
+    await t.put(`/paydays/${plan.paydays[0].id}/allocations/${trip.id}`, { plannedCents: 50000 })
+    await t.put(`/paydays/${plan.paydays[2].id}/allocations/${trip.id}`, { plannedCents: 25000 })
+    await t.post('/transactions', { date: '2026-11-21', payeeId: trip.id, amountCents: 10000 })
+
+    const res = await t.get<{ payeeId: number; carriedCents: number }[]>('/funds/carried?month=2027-01')
+    expect(res.body).toEqual([{ payeeId: trip.id, carriedCents: 65000 }])
+  })
 })

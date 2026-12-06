@@ -1,4 +1,4 @@
-import { CircleAlert, Pencil, PiggyBank, Search } from 'lucide-react'
+import { CalendarCheck, CircleAlert, Pencil, PiggyBank, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 
@@ -11,14 +11,17 @@ import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { incomeHooks } from '@/features/income/api'
+import { useMonths } from '@/features/plan/api'
 import { categoryHooks, payeeHooks } from '@/features/payees/api'
 import { PayeeDialog } from '@/features/payees/payee-dialog'
 import { matchesSearch, parseSearch } from '@/lib/search'
 import { cn } from '@/lib/utils'
-import { currentMonth, formatDate, formatMonth, todayISO } from '@shared/dates'
+import { addDays, currentMonth, formatDate, formatMonth, monthEnd, todayISO, type ISODate } from '@shared/dates'
 import { formatCents, sumCents } from '@shared/money'
-import { nextDueDate } from '@shared/planning'
-import type { Fund, Payee } from '@shared/types'
+import { payDatesBetween } from '@shared/paydays'
+import { goalPace, nextDueDate } from '@shared/planning'
+import type { Fund, IncomeSource, Payee } from '@shared/types'
 
 import { useFunds } from './api'
 
@@ -27,6 +30,10 @@ export function FundsPage() {
   const { data: funds = [], isLoading } = useFunds()
   const { data: payees = [] } = payeeHooks.useList()
   const { data: categories = [] } = categoryHooks.useList()
+  const { data: incomeSources = [] } = incomeHooks.useList()
+  const { data: months = [] } = useMonths()
+  // Paydays through the end of the last started month already have a plan.
+  const plannedThrough = months.length ? monthEnd(months.map((m) => m.id).sort().at(-1)!) : null
   const [editing, setEditing] = useState<Payee>()
   const [filter, setFilter] = useState('')
   const query = useMemo(() => parseSearch(filter), [filter])
@@ -82,6 +89,8 @@ export function FundsPage() {
                   key={fund.payeeId}
                   fund={fund}
                   payee={payees.find((p) => p.id === fund.payeeId)}
+                  incomeSources={incomeSources}
+                  plannedThrough={plannedThrough}
                   onEdit={() => setEditing(payees.find((p) => p.id === fund.payeeId))}
                 />
               ))}
@@ -94,10 +103,45 @@ export function FundsPage() {
   )
 }
 
-function FundCard({ fund, payee, onEdit }: { fund: Fund; payee?: Payee; onEdit: () => void }) {
-  // Periodic bills saved up month by month have a target: the bill amount by its next due date.
-  const goal = payee?.defaultMode === 'periodic' && payee.defaultAmountCents > 0 ? payee.defaultAmountCents : null
-  const due = goal && payee ? nextDueDate(payee, todayISO()) : null
+/** Every date any active paycheck lands between two dates (inclusive), once each. */
+function payDates(sources: IncomeSource[], from: ISODate, to: ISODate) {
+  return [...new Set(sources.filter((s) => s.active).flatMap((s) => payDatesBetween(s, from, to)))]
+}
+
+function FundCard({
+  fund,
+  payee,
+  incomeSources,
+  plannedThrough,
+  onEdit,
+}: {
+  fund: Fund
+  payee?: Payee
+  incomeSources: IncomeSource[]
+  /** Last day of the last started month. */
+  plannedThrough: ISODate | null
+  onEdit: () => void
+}) {
+  const today = todayISO()
+  const savingsGoal = payee?.defaultMode === 'goal'
+  // Bills saved up month by month have a target: the bill amount by its next due date.
+  // A savings goal's target is its goal, by its (optional) date (D79).
+  const goal =
+    (payee?.defaultMode === 'periodic' || savingsGoal) && payee.defaultAmountCents > 0 ? payee.defaultAmountCents : null
+  const due = goal && payee ? (savingsGoal ? payee.goalDate : nextDueDate(payee, today)) : null
+  const goalPast = savingsGoal && !!due && due < today
+  // What's still to plan: the goal less the projected balance (planned contributions
+  // included), over the paydays not planned yet, after the fund starts.
+  const stillToPlan = savingsGoal && goal && !goalPast ? goal - fund.projectedCents : 0
+  const paceFrom = addDays([today, plannedThrough, fund.openingDate].filter((d): d is ISODate => !!d).sort().at(-1)!, 1)
+  const pace =
+    stillToPlan > 0
+      ? goalPace(
+          { goalCents: goal!, goalDate: due, balanceCents: fund.projectedCents },
+          (a, b) => payDates(incomeSources, a, b),
+          paceFrom,
+        )
+      : null
   const thisMonth = fund.months.find((m) => m.month === currentMonth())
   const recent = [...fund.months].reverse().slice(0, 6)
   const negative = fund.balanceCents < 0
@@ -118,7 +162,20 @@ function FundCard({ fund, payee, onEdit }: { fund: Fund; payee?: Payee; onEdit: 
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-3">
-        {goal && (
+        {goalPast ? (
+          <div className="space-y-2 rounded-lg border border-dashed p-3">
+            <p className="flex items-center gap-1.5 text-sm font-medium">
+              <CalendarCheck className="size-4" /> Goal date passed
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {formatCents(goal!)} by {formatDate(due!, { month: 'short', day: 'numeric', year: 'numeric' })}.{' '}
+              {fund.balanceCents > 0 ? `${formatCents(fund.balanceCents)} is left and counts toward your next goal.` : 'Set your next goal to keep saving.'}
+            </p>
+            <Button size="sm" variant="outline" onClick={onEdit}>
+              Set next goal
+            </Button>
+          </div>
+        ) : goal && (
           <div className="space-y-1.5">
             <Meter value={Math.max(0, fund.balanceCents)} max={goal} />
             <div className="flex justify-between text-xs text-muted-foreground">
@@ -126,8 +183,20 @@ function FundCard({ fund, payee, onEdit }: { fund: Fund; payee?: Payee; onEdit: 
                 {fund.balanceCents >= goal ? 'Fully saved' : `${formatCents(Math.max(0, goal - fund.balanceCents))} to go`} of{' '}
                 {formatCents(goal)}
               </span>
-              {due && <span>due {formatDate(due, { month: 'short', day: 'numeric', year: 'numeric' })}</span>}
+              {due && (
+                <span>
+                  {savingsGoal ? 'by' : 'due'} {formatDate(due, { month: 'short', day: 'numeric', year: 'numeric' })}
+                </span>
+              )}
             </div>
+            {pace ? (
+              <p className="text-xs text-muted-foreground">
+                {fund.projectedCents > fund.balanceCents ? 'After what’s planned, about' : 'About'}{' '}
+                {formatCents(pace.perPaydayCents)} a paycheck gets you there ({pace.paydays} paydays left).
+              </p>
+            ) : stillToPlan > 0 && due ? (
+              <p className="text-xs text-muted-foreground">{formatCents(stillToPlan)} more to plan before the date.</p>
+            ) : null}
           </div>
         )}
         {negative && (

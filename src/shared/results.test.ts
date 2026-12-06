@@ -14,6 +14,7 @@ const payee = (id: number, categoryId: number, defaultAccountId: number | null =
   dueMonth: null,
   intervalMonths: 12,
   billPlan: 'save',
+  goalDate: null,
   isFund: false,
   fundOpeningCents: 0,
   fundOpeningDate: null,

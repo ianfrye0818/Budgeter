@@ -53,6 +53,7 @@ export const payeeCreate = z.object({
     .refine((n) => (BILL_INTERVALS as readonly number[]).includes(n), 'Interval must be 3, 4, 6 or 12 months')
     .optional(),
   billPlan: z.enum(BILL_PLANS).optional(),
+  goalDate: isoDate.nullable().optional(),
   isFund: z.boolean().optional(),
   fundOpeningCents: cents.optional(),
   fundOpeningDate: isoDate.nullable().optional(),

@@ -16,8 +16,11 @@ export type Account = {
   archived: boolean
 }
 
-export const DEFAULT_MODES = ['monthly', 'per_payday', 'periodic'] as const
-/** 'monthly' = one amount split across paydays; 'per_payday' = same amount every payday; 'periodic' = due every N months. */
+export const DEFAULT_MODES = ['monthly', 'per_payday', 'periodic', 'goal'] as const
+/**
+ * 'monthly' = one amount split across paydays; 'per_payday' = same amount every payday;
+ * 'periodic' = due every N months; 'goal' = a savings goal with no set contribution (D79).
+ */
 export type DefaultMode = (typeof DEFAULT_MODES)[number]
 
 /** How often a periodic bill comes due. All divide 12, so the due months repeat every year. */
@@ -48,6 +51,8 @@ export type Payee = {
   /** Periodic bills: one month it's due, 1-12 (it repeats every intervalMonths). */
   dueMonth: number | null
   billPlan: BillPlan
+  /** Savings goals: when to have it saved by (optional). */
+  goalDate: ISODate | null
   isFund: boolean
   fundOpeningCents: number
   fundOpeningDate: ISODate | null

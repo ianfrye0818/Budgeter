@@ -244,6 +244,7 @@ export function PayeesPage() {
                               dueLabel(payee, dueMonthsOf(payee)),
                               payee.defaultMode === 'periodic' &&
                                 (payee.billPlan === 'save' ? 'saving monthly' : 'paid in full when due'),
+                              payee.defaultMode === 'goal' && 'save when you can',
                             ]
                               .filter(Boolean)
                               .join(' · ') || ' '}

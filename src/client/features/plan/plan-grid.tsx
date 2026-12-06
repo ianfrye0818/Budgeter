@@ -7,7 +7,15 @@ import { plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { formatDate, monthEnd, todayISO } from '@shared/dates'
 import { formatCents, formatPlain } from '@shared/money'
-import { allocationActual, allocKey, checkFundMonth, expectedForMonth, summarizeActuals, summarizePlan } from '@shared/planning'
+import {
+  allocationActual,
+  allocKey,
+  checkFundMonth,
+  expectedForMonth,
+  goalPassed,
+  summarizeActuals,
+  summarizePlan,
+} from '@shared/planning'
 import type { MonthPlan, Payee, PlanAllocation } from '@shared/types'
 
 import { useUpsertAllocation } from './api'
@@ -280,8 +288,11 @@ export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, 
                   const row = rowOf.get(payee.id) ?? 0
                   const plannedTotal = summary.payeePlanned.get(payee.id) ?? 0
                   const actualTotal = actuals.payeeActual.get(payee.id)
-                  // A fund that starts after this month has nothing to check yet.
-                  const notStarted = payee.isFund && !!payee.fundOpeningDate && monthEnd(month) <= payee.fundOpeningDate
+                  // A fund that starts after this month has nothing to check yet, and a
+                  // savings goal whose date has passed has nothing left to check (D79).
+                  const notStarted =
+                    (payee.isFund && !!payee.fundOpeningDate && monthEnd(month) <= payee.fundOpeningDate) ||
+                    goalPassed(payee, month)
                   // Planned less than the payee's setup expects for this month?
                   const expected = notStarted ? null : expectedForMonth(payee, plan.paydays.length, monthNumber)
                   // Sinking funds count what they already hold, and can also be over full (D78).
@@ -418,7 +429,7 @@ export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, 
                           </div>
                         ) : (
                           <div className="flex items-center justify-end gap-1.5">
-                            {fund && (fund.shortCents > 0 || fund.overCents > 0) ? (
+                            {fund && (fund.shortCents > 0 || fund.overCents > 0 || (fund.kind === 'target' && fund.funded)) ? (
                               <FundWarning payee={payee} check={fund} paydayCount={plan.paydays.length} />
                             ) : short && expected !== null && (
                               <ShortfallWarning

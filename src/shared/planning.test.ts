@@ -9,6 +9,8 @@ import {
   dueMonthsOf,
   expectedForMonth,
   fundingPaydays,
+  goalPace,
+  goalPassed,
   isDueMonth,
   nextDueDate,
   plannedByAccount,
@@ -30,6 +32,7 @@ const payee = (id: number, over: Partial<Payee> = {}): Payee => ({
   dueMonth: null,
   intervalMonths: 12,
   billPlan: 'save',
+  goalDate: null,
   isFund: false,
   fundOpeningCents: 0,
   fundOpeningDate: null,
@@ -349,5 +352,41 @@ describe('checkFundMonth', () => {
     expect(checkFundMonth({ ...groceries, isFund: false }, 4, 12, 0, 0)).toBeNull()
     expect(checkFundMonth({ ...groceries, defaultAmountCents: 0 }, 4, 12, 0, 0)).toBeNull()
     expect(checkFundMonth({ ...christmas, billPlan: 'lump' }, 4, 12, 0, 0)).toBeNull()
+  })
+})
+
+describe('savings goals (D79)', () => {
+  const vacation = payee(40, { isFund: true, defaultMode: 'goal', defaultAmountCents: 300000, goalDate: '2027-06-15' })
+
+  it('are never filled, copied, expected or counted as a monthly cost', () => {
+    expect(fillFromDefaults([vacation], nov, new Set(), '2026-11')).toEqual([])
+    expect(copyPlan({ paydayIds: [1], allocations: [alloc(1, 40, 5000)] }, [9], [vacation])).toEqual([])
+    expect(expectedForMonth(vacation, 4, 11)).toBeNull()
+    expect(typicalMonthlyCents(vacation)).toBe(0)
+  })
+
+  it('are never short, and are funded once saved + planned reaches the goal', () => {
+    expect(checkFundMonth(vacation, 4, 11, 100000, 0)).toMatchObject({ kind: 'target', shortCents: 0, overCents: 0, funded: false })
+    expect(checkFundMonth(vacation, 4, 11, 250000, 50000)).toMatchObject({ funded: true, overCents: 0 })
+    expect(checkFundMonth(vacation, 4, 11, 250000, 49950)).toMatchObject({ funded: true }) // within a dollar
+    expect(checkFundMonth(vacation, 4, 11, 250000, 70000)).toMatchObject({ funded: true, overCents: 20000 })
+    expect(checkFundMonth(vacation, 4, 11, 320000, 0)).toMatchObject({ funded: true, overCents: 0 })
+  })
+
+  it('stop being checked after the month of their date', () => {
+    expect(goalPassed(vacation, '2027-06')).toBe(false)
+    expect(goalPassed(vacation, '2027-07')).toBe(true)
+    expect(goalPassed({ ...vacation, goalDate: null }, '2099-01')).toBe(false)
+    expect(goalPassed({ ...vacation, defaultMode: 'monthly' }, '2099-01')).toBe(false)
+  })
+
+  it('suggests a pace per payday until the date', () => {
+    const fridays = (from: string, to: string) =>
+      ['2026-12-11', '2026-12-18', '2026-12-25', '2027-01-01'].filter((d) => d >= from && d <= to)
+    const goal = { goalCents: 300000, goalDate: '2027-01-01', balanceCents: 100000 }
+    expect(goalPace(goal, fridays, '2026-12-07')).toEqual({ perPaydayCents: 50000, paydays: 4 })
+    expect(goalPace({ ...goal, goalDate: null }, fridays, '2026-12-07')).toBeNull()
+    expect(goalPace({ ...goal, balanceCents: 300000 }, fridays, '2026-12-07')).toBeNull()
+    expect(goalPace(goal, fridays, '2027-01-02')).toBeNull()
   })
 })
