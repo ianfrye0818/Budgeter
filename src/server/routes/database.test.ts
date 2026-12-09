@@ -15,6 +15,8 @@ import {
   paydayIncome,
   paydays,
   payees,
+  plaidItems,
+  registerEntries,
   sessions,
   settings,
   transactions,
@@ -90,6 +92,15 @@ async function populateBudget(t: ReturnType<typeof createTestApp>) {
     })
     .run()
 
+  // A register transfer (two linked entries) and a bank connection.
+  await t.post(`/register/${checking.id}/entries`, {
+    date: '2026-01-10',
+    payeeName: 'Card payment',
+    amountCents: -5000,
+    splits: [{ amountCents: -5000, kind: 'transfer', transferAccountId: card.id }],
+  })
+  t.db.insert(plaidItems).values({ itemId: 'item-1', accessTokenEnc: 'enc', cursor: 'cursor-1' }).run()
+
   return { checking, card, cat, rent, groceries, paycheck }
 }
 
@@ -139,7 +150,12 @@ describe('/api/database', () => {
       debtSnapshots: 0,
       importRules: 3,
       importFiles: 0,
+      registerEntries: 0,
+      downloadedTransactions: 0,
+      plaidItems: 1,
     })
+    // Bank connections stay, but sync starts over into the empty registers.
+    expect(t.db.select().from(plaidItems).all()[0]?.cursor).toBeNull()
 
     // Default account references on payees remain intact.
     const payeeRows = t.db.select().from(payees).all()
@@ -207,6 +223,9 @@ describe('/api/database', () => {
       debtSnapshots: 0,
       importRules: 0,
       importFiles: 0,
+      registerEntries: 0,
+      downloadedTransactions: 0,
+      plaidItems: 1,
     })
     expect(t.db.select().from(settings).all()).toHaveLength(0)
     expect(t.db.select().from(users).all()).toHaveLength(1)
@@ -279,6 +298,11 @@ describe('/api/database', () => {
     expect(restored.summary.debts).toBe(1)
     expect(restored.summary.importRules).toBe(3)
     expect(restored.summary.importFiles).toBe(1)
+    expect(restored.summary.plaidItems).toBe(1)
+    const entries = dst.db.select().from(registerEntries).all()
+    expect(entries).toHaveLength(2)
+    expect(entries[0].transferEntryId).toBe(entries[1].id)
+    expect(entries[1].transferEntryId).toBe(entries[0].id)
 
     // Verify all tables transferred faithfully.
     expect(dst.db.select().from(accounts).all().map((a) => a.name).sort()).toEqual(['Checking', 'Visa'])

@@ -29,6 +29,7 @@ import {
   categories,
   debts,
   debtSnapshots,
+  downloadedTransactions,
   importFiles,
   importRules,
   incomeSources,
@@ -36,6 +37,9 @@ import {
   paydayIncome,
   paydays,
   payees,
+  plaidItems,
+  registerEntries,
+  registerSplits,
   settings,
   transactions,
 } from '../db/schema'
@@ -88,6 +92,9 @@ export function getDatabaseSummary(db: Conn): DatabaseSummary {
     debtSnapshots: rowCount(db, debtSnapshots),
     importRules: rowCount(db, importRules),
     importFiles: rowCount(db, importFiles),
+    registerEntries: rowCount(db, registerEntries),
+    downloadedTransactions: rowCount(db, downloadedTransactions),
+    plaidItems: rowCount(db, plaidItems),
   }
 }
 
@@ -237,11 +244,19 @@ export function restoreDatabaseFromBuffer(
       importRules: backupDb.select().from(importRules).all(),
       importFiles: backupDb.select().from(importFiles).all(),
       settings: backupDb.select().from(settings).all(),
+      plaidItems: backupDb.select().from(plaidItems).all(),
+      registerEntries: backupDb.select().from(registerEntries).all(),
+      registerSplits: backupDb.select().from(registerSplits).all(),
+      downloadedTransactions: backupDb.select().from(downloadedTransactions).all(),
     }
 
     return db.transaction((tx) => {
       // Delete children before parents to satisfy foreign keys.
       tx.delete(transactions).run()
+      tx.delete(downloadedTransactions).run()
+      tx.delete(registerSplits).run()
+      tx.update(registerEntries).set({ transferEntryId: null }).run()
+      tx.delete(registerEntries).run()
       tx.delete(allocations).run()
       tx.delete(paydayIncome).run()
       tx.delete(paydays).run()
@@ -255,8 +270,13 @@ export function restoreDatabaseFromBuffer(
       tx.delete(payees).run()
       tx.delete(categories).run()
       tx.delete(accounts).run()
+      // Bank connections come from the backup too: their tokens are encrypted
+      // with this server's BUDGET_SECRET_KEY, so a backup from elsewhere just
+      // shows them as needing to be linked again.
+      tx.delete(plaidItems).run()
 
       // Insert parents before children, preserving all IDs.
+      insertChunked(tx, plaidItems, data.plaidItems)
       insertChunked(tx, accounts, data.accounts)
       insertChunked(tx, categories, data.categories)
       insertChunked(tx, payees, data.payees)
@@ -265,6 +285,17 @@ export function restoreDatabaseFromBuffer(
       insertChunked(tx, paydays, data.paydays)
       insertChunked(tx, paydayIncome, data.paydayIncome)
       insertChunked(tx, allocations, data.allocations)
+      // Transfer links point both ways, so entries go in first and get linked after.
+      insertChunked(
+        tx,
+        registerEntries,
+        data.registerEntries.map((e) => ({ ...e, transferEntryId: null })),
+      )
+      for (const e of data.registerEntries) {
+        if (e.transferEntryId) tx.update(registerEntries).set({ transferEntryId: e.transferEntryId }).where(eq(registerEntries.id, e.id)).run()
+      }
+      insertChunked(tx, registerSplits, data.registerSplits)
+      insertChunked(tx, downloadedTransactions, data.downloadedTransactions)
       insertChunked(tx, transactions, data.transactions)
       insertChunked(tx, debts, data.debts)
       insertChunked(tx, debtSnapshots, data.debtSnapshots)
@@ -296,6 +327,14 @@ export function resetDatabase(db: DB, options: Required<DatabaseReset>): Databas
     tx.delete(debtSnapshots).run()
     tx.delete(debts).run()
     tx.delete(importFiles).run()
+    // Register history goes too. Bank connections stay (they use up Plaid
+    // connections; remove them on the Connections page), but their sync starts
+    // over so downloads come back into the empty registers.
+    tx.delete(downloadedTransactions).run()
+    tx.delete(registerSplits).run()
+    tx.update(registerEntries).set({ transferEntryId: null }).run()
+    tx.delete(registerEntries).run()
+    tx.update(plaidItems).set({ cursor: null }).run()
 
     // 2. Clean up settings (always clear debt snowball extra; clear fallback payee if payees cleared).
     if (clearAll) {

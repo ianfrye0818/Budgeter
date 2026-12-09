@@ -4,6 +4,10 @@ services:
     build: .
     image: budgeter
     restart: unless-stopped
+    # Plaid keys and BUDGET_SECRET_KEY (never committed; see README).
+    env_file:
+      - path: .env
+        required: false
     ports:
       - '127.0.0.1:4173:4173'
     volumes:

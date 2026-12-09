@@ -9,10 +9,12 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
 } from '@/components/ui/sidebar'
+import { useReview } from '@/features/register/api'
 import { NAV_GROUPS } from '@/lib/nav'
 
 function isActive(pathname: string, to: string) {
@@ -21,6 +23,8 @@ function isActive(pathname: string, to: string) {
 
 export function AppSidebar() {
   const { pathname } = useLocation()
+  const { data: review } = useReview()
+  const toReview = review?.entries.length ?? 0
 
   return (
     <Sidebar collapsible="icon">
@@ -59,6 +63,7 @@ export function AppSidebar() {
                         <span>{item.label}</span>
                       </NavLink>
                     </SidebarMenuButton>
+                    {item.badge === 'review' && toReview > 0 && <SidebarMenuBadge>{toReview}</SidebarMenuBadge>}
                   </SidebarMenuItem>
                 ))}
               </SidebarMenu>

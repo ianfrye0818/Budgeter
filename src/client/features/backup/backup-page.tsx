@@ -67,6 +67,7 @@ function summarizeParts(s: DatabaseSummary): string[] {
   const parts: string[] = []
   if (s.months > 0) parts.push(plural(s.months, 'month'))
   if (s.transactions > 0) parts.push(plural(s.transactions, 'transaction'))
+  if (s.registerEntries > 0) parts.push(plural(s.registerEntries, 'register entry', 'register entries'))
   if (s.accounts > 0) parts.push(plural(s.accounts, 'account'))
   if (s.payees > 0) parts.push(plural(s.payees, 'payee'))
   if (s.incomeSources > 0) parts.push(plural(s.incomeSources, 'income source'))
@@ -83,6 +84,7 @@ function describeResetImpact(summary: DatabaseSummary | undefined, options: Rese
     if (summary.paydays > 0) cleared.push(plural(summary.paydays, 'payday'))
     if (summary.allocations > 0) cleared.push(plural(summary.allocations, 'planned allocation'))
     if (summary.transactions > 0) cleared.push(plural(summary.transactions, 'transaction'))
+    if (summary.registerEntries > 0) cleared.push(plural(summary.registerEntries, 'register entry', 'register entries'))
     if (summary.debts > 0) cleared.push(plural(summary.debts, 'debt'))
     if (summary.importFiles > 0) cleared.push(plural(summary.importFiles, 'imported Quicken file'))
 

@@ -85,6 +85,13 @@
       "when": 1796574838046,
       "tag": "0011_goal_funds",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796849604688,
+      "tag": "0012_registers",
+      "breakpoints": true
     }
   ]
 }

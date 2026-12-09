@@ -8,6 +8,8 @@ import { serve } from '@hono/node-server'
 
 import { createApp } from './app'
 import { openDb } from './db'
+import { startPlaidScheduler } from './scheduler'
+import type { PlaidSetup } from './services/plaid'
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -32,6 +34,10 @@ export type ServerOptions = {
   hostname?: string
   /** Require login for API routes. Default true; Electron passes false for the local desktop app. */
   auth?: boolean
+  /** Bank connections (Docker server). Omitted = off. */
+  plaid?: PlaidSetup
+  /** Download from banks in the background every N hours (needs working `plaid`). */
+  plaidSyncHours?: number
 }
 
 export function startServer({
@@ -41,9 +47,12 @@ export function startServer({
   port = 0,
   hostname = '127.0.0.1',
   auth = true,
+  plaid,
+  plaidSyncHours,
 }: ServerOptions) {
   const { db, sqlite } = openDb({ filename, migrationsFolder })
-  const app = createApp(db, { auth, migrationsFolder })
+  const app = createApp(db, { auth, migrationsFolder, plaid })
+  const stopScheduler = plaid && 'gateway' in plaid && plaidSyncHours ? startPlaidScheduler(db, plaid, plaidSyncHours) : () => {}
   const root = path.resolve(clientDir)
   const indexHtml = path.join(root, 'index.html')
 
@@ -65,6 +74,7 @@ export function startServer({
         port: info.port,
         sqlite,
         close: () => {
+          stopScheduler()
           server.close()
           sqlite.close()
         },

@@ -16,6 +16,7 @@ import {
   monthExists,
   previousMonthId,
 } from '../services/plan'
+import { resyncMonth } from '../services/register'
 import { badRequest, body, conflict, notFound } from './helpers'
 
 function monthParam(c: Context): YearMonth {
@@ -39,6 +40,8 @@ export function monthRoutes(db: DB) {
     const { fill } = await body(c, monthCreate)
     if (monthExists(db, ym)) conflict('That month already exists')
     createMonth(db, ym, fill)
+    // Register entries already in this month now have paydays to post to.
+    db.transaction((tx) => resyncMonth(tx, ym))
     return c.json(loadPlan(db, ym), 201)
   })
 
@@ -72,6 +75,7 @@ export function monthRoutes(db: DB) {
           tx.insert(paydayIncome).values({ paydayId: payday.id, incomeSourceId: s.id, expectedCents: s.amountCents }).run()
         }
       }
+      resyncMonth(tx, ym)
       return payday
     })
     return c.json(row, 201)
@@ -110,6 +114,7 @@ export function monthRoutes(db: DB) {
           }
         }
       }
+      if (added) resyncMonth(tx, ym)
     })
     return c.json({ changed: added })
   })

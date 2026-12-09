@@ -13,17 +13,15 @@
  */
 import { and, eq, gte, isNotNull, lte } from 'drizzle-orm'
 
-import { addDays, daysBetween, monthOf, type ISODate } from '@shared/dates'
+import { monthOf } from '@shared/dates'
 import { nameKey } from '@shared/names'
 import { fingerprints, isTransferCategory, parseQuicken, type QuickenRow } from '@shared/quicken'
 import type { ActualsPreview, ActualsResult, ImportRule, ImportTarget } from '@shared/types'
 import type { DB } from '../db'
-import { accounts, importFiles, importRules, incomeSources, months, paydayIncome, paydays, payees, settings, transactions } from '../db/schema'
-import { paydayForDate } from './plan'
+import { accounts, importFiles, importRules, incomeSources, months, paydayIncome, payees, settings, transactions } from '../db/schema'
+import { nearestPayday, paydayForDate } from './plan'
 
 const SOURCE = 'quicken'
-/** How far a deposit can be from a payday and still count as that payday's pay. */
-const INCOME_WINDOW_DAYS = 7
 
 type Tx = Parameters<Parameters<DB['transaction']>[0]>[0]
 type Conn = DB | Tx
@@ -53,7 +51,8 @@ function setFallbackPayeeId(db: Conn, id: number | null) {
 function savedRules(db: Conn) {
   const rows = db.select().from(importRules).where(eq(importRules.source, SOURCE)).all()
   const byKind = { category: new Map<string, ImportTarget>(), payee: new Map<string, ImportTarget>() }
-  for (const r of rows) byKind[r.kind].set(r.key, { target: r.target, targetId: r.targetId })
+  // Quicken rules never use 'transfer' (bank rules only).
+  for (const r of rows) byKind[r.kind].set(r.key, { target: r.target as ImportTarget['target'], targetId: r.targetId })
   return byKind
 }
 
@@ -193,16 +192,6 @@ export function saveRule(db: Conn, r: ImportRule) {
 /** The rule key for a Quicken category or payee label (blank categories share one key). */
 export const ruleKey = (kind: ImportRule['kind'], label: string) =>
   nameKey(label) || (kind === 'category' ? '(none)' : '')
-
-/** The payday whose pay a deposit on `date` is: the closest one within a week (any month). */
-function nearestPayday(db: Conn, date: ISODate) {
-  const candidates = db
-    .select({ id: paydays.id, date: paydays.date })
-    .from(paydays)
-    .where(and(gte(paydays.date, addDays(date, -INCOME_WINDOW_DAYS)), lte(paydays.date, addDays(date, INCOME_WINDOW_DAYS))))
-    .all()
-  return candidates.sort((a, b) => Math.abs(daysBetween(date, a.date)) - Math.abs(daysBetween(date, b.date)))[0]?.id ?? null
-}
 
 export function applyActuals(
   db: DB,

@@ -47,7 +47,14 @@ export function actualsImportRoutes(db: DB) {
 
   // Remembered rules, for reviewing or forgetting them.
   r.get('/rules', (c) =>
-    c.json(db.select().from(importRules).orderBy(asc(importRules.kind), asc(importRules.label)).all()),
+    c.json(
+      db
+        .select()
+        .from(importRules)
+        .where(eq(importRules.source, 'quicken'))
+        .orderBy(asc(importRules.kind), asc(importRules.label))
+        .all(),
+    ),
   )
 
   // Remember one mapping for next time (used when fixing an import after the fact).
@@ -64,7 +71,11 @@ export function actualsImportRoutes(db: DB) {
     const rule = { ...input, key, label: input.label || '(no category)', targetId: input.target === 'ignore' ? null : input.targetId }
     saveRule(db, rule)
     return c.json(
-      db.select().from(importRules).where(and(eq(importRules.kind, rule.kind), eq(importRules.key, key))).get(),
+      db
+        .select()
+        .from(importRules)
+        .where(and(eq(importRules.source, 'quicken'), eq(importRules.kind, rule.kind), eq(importRules.key, key)))
+        .get(),
       201,
     )
   })

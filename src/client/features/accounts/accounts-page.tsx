@@ -16,6 +16,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { EmptyState } from '@/components/empty-state'
@@ -77,7 +78,7 @@ export function AccountsPage() {
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader
         title="Accounts"
-        description="Bank accounts and cards your bills are paid from. Each payee can have a default account."
+        description="Bank accounts and cards. Each has a register; payees can have a default account."
         actions={
           <Button onClick={openNew}>
             <Plus /> Add account
@@ -135,9 +136,16 @@ export function AccountsPage() {
                     <span className="truncate font-medium">{account.name}</span>
                     {account.archived && <Badge variant="outline">Archived</Badge>}
                   </div>
-                  <div className="text-sm text-muted-foreground">{ACCOUNT_TYPE_LABELS[account.type]}</div>
+                  <div className="text-sm text-muted-foreground">
+                    {ACCOUNT_TYPE_LABELS[account.type]}
+                    {account.mask && ` ··${account.mask}`}
+                    {account.plaidItemId && ' · downloads from bank'}
+                  </div>
                 </div>
                 <div className="flex items-center gap-1">
+                  <Button variant="outline" size="sm" asChild>
+                    <Link to={`/register/${account.id}`}>Register</Link>
+                  </Button>
                   {!query && (
                     <>
                       <Button
@@ -205,7 +213,7 @@ export function AccountsPage() {
         open={!!deleting}
         onOpenChange={(open) => !open && setDeleting(undefined)}
         title={`Delete ${deleting?.name}?`}
-        description="Payees and budget lines using this account will show no account. To keep history, archive it instead."
+        description="Its register entries and downloads are deleted too, and payees and budget lines using it will show no account. To keep history, archive it instead."
         onConfirm={() => deleting && remove.mutate(deleting.id)}
       />
     </div>

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 
+import { MoneyInput } from '@/components/money-input'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -39,13 +40,21 @@ export function AccountDialog({
 function AccountForm({ account, onDone }: { account?: Account; onDone: () => void }) {
   const [name, setName] = useState(account?.name ?? '')
   const [type, setType] = useState<AccountType>(account?.type ?? 'checking')
+  const [startDate, setStartDate] = useState(account?.registerStartDate ?? '')
+  const owed = type === 'credit' || type === 'loan'
+  // Typed the way the bank shows it: cards and loans as the amount owed (stored negative).
+  const [opening, setOpening] = useState<number | null>(() => {
+    if (!account?.openingBalanceCents) return null
+    return account.type === 'credit' || account.type === 'loan' ? -account.openingBalanceCents : account.openingBalanceCents
+  })
+  const openingCents = owed ? -(opening ?? 0) : (opening ?? 0)
   const create = accountHooks.useCreate()
   const update = accountHooks.useUpdate()
   const saving = create.isPending || update.isPending
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    const input = { name, type }
+    const input = { name, type, registerStartDate: startDate || null, openingBalanceCents: openingCents }
     if (account) update.mutate({ id: account.id, ...input }, { onSuccess: onDone })
     else create.mutate(input, { onSuccess: onDone })
   }
@@ -82,6 +91,19 @@ function AccountForm({ account, onDone }: { account?: Account; onDone: () => voi
           </SelectContent>
         </Select>
       </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-2">
+          <Label htmlFor="account-start">Register starts</Label>
+          <Input id="account-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="account-opening">{owed ? 'Owed that day' : 'Balance that day'}</Label>
+          <MoneyInput id="account-opening" value={opening} onChange={setOpening} />
+        </div>
+      </div>
+      <p className="-mt-2 text-xs text-muted-foreground">
+        The register’s balance builds from here. Downloaded transactions before this date are ignored.
+      </p>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

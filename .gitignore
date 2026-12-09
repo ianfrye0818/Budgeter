@@ -34,3 +34,6 @@ dist-electron/
 
 # Planning docs (kept local, uncommitted)
 /features/
+/feature/
+.env
+.env.*

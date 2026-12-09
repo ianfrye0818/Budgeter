@@ -14,6 +14,18 @@ export type Account = {
   type: AccountType
   sortOrder: number
   archived: boolean
+  institution: string | null
+  mask: string | null
+  /** The register starts here; earlier downloads are ignored. */
+  registerStartDate: ISODate | null
+  /** Balance on registerStartDate (account sign: card debt is negative). */
+  openingBalanceCents: number
+  plaidItemId: number | null
+  plaidAccountId: string | null
+  ofxAccountKey: string | null
+  /** What the bank last reported, and when. */
+  bankBalanceCents: number | null
+  bankBalanceAt: string | null
 }
 
 export const DEFAULT_MODES = ['monthly', 'per_payday', 'periodic', 'goal'] as const
@@ -322,6 +334,9 @@ export type DatabaseSummary = {
   debtSnapshots: number
   importRules: number
   importFiles: number
+  registerEntries: number
+  downloadedTransactions: number
+  plaidItems: number
 }
 
 export type DatabaseRestorePreview = {
@@ -333,3 +348,169 @@ export type DatabaseRestorePreview = {
 export type DatabaseResetResult = {
   summary: DatabaseSummary
 }
+
+// ---- Account registers ------------------------------------------------------
+
+/**
+ * Quicken-style review state of a register entry:
+ *   manual   typed in, no download yet          (orange pencil)
+ *   matched  a download matched it, not accepted (blue pencil)
+ *   new      created from a download, not accepted (blue dot)
+ *   reviewed accepted                           (no icon)
+ */
+export const REVIEW_STATUSES = ['manual', 'matched', 'new', 'reviewed'] as const
+export type ReviewStatus = (typeof REVIEW_STATUSES)[number]
+
+export const CLEARED_STATES = ['uncleared', 'cleared', 'reconciled'] as const
+export type ClearedState = (typeof CLEARED_STATES)[number]
+
+/** budget = a budget line (payee); income = a paycheck; transfer = another of your accounts. */
+export const SPLIT_KINDS = ['budget', 'income', 'transfer', 'uncategorized'] as const
+export type SplitKind = (typeof SPLIT_KINDS)[number]
+
+export type RegisterSplit = {
+  id: number
+  /** Account sign, like the entry. */
+  amountCents: number
+  kind: SplitKind
+  payeeId: number | null
+  incomeSourceId: number | null
+  transferAccountId: number | null
+  memo: string | null
+}
+
+/** The bank's version of a transaction, as downloaded. */
+export type DownloadedTransaction = {
+  id: number
+  accountId: number
+  source: 'plaid' | 'ofx'
+  date: ISODate
+  amountCents: number
+  name: string
+  merchantName: string | null
+  bankCategory: string | null
+  checkNumber: string | null
+  removed: boolean
+}
+
+export type RegisterEntry = {
+  id: number
+  accountId: number
+  date: ISODate
+  payeeName: string
+  /** Account sign: negative = money out / card charge. */
+  amountCents: number
+  checkNumber: string | null
+  memo: string | null
+  reviewStatus: ReviewStatus
+  cleared: ClearedState
+  transferEntryId: number | null
+  bankRemoved: boolean
+  splits: RegisterSplit[]
+  download: DownloadedTransaction | null
+}
+
+export type RegisterRow = RegisterEntry & { runningBalanceCents: number }
+
+/** A payee name used before, with how it was last categorized (for QuickFill). */
+export type MemorizedPayee = {
+  name: string
+  amountCents: number
+  split: Pick<RegisterSplit, 'kind' | 'payeeId' | 'incomeSourceId' | 'transferAccountId'> | null
+}
+
+export type RegisterBalances = {
+  openingCents: number
+  /** Opening plus every entry. */
+  registerCents: number
+  /** Opening plus cleared and reconciled entries. */
+  clearedCents: number
+  /** Opening plus reconciled entries. */
+  reconciledCents: number
+  bankCents: number | null
+  bankAt: string | null
+}
+
+export type RegisterView = {
+  account: Account
+  entries: RegisterRow[]
+  balances: RegisterBalances
+}
+
+export type ReviewItem = RegisterEntry & { accountName: string }
+
+export type ReviewList = {
+  entries: ReviewItem[]
+  counts: { manual: number; matched: number; new: number; bankRemoved: number }
+}
+
+/** An entry that a download could be matched to by hand. */
+export type MatchCandidate = Pick<RegisterEntry, 'id' | 'date' | 'payeeName' | 'amountCents' | 'checkNumber' | 'memo'>
+
+export type IngestResult = {
+  created: number
+  matched: number
+  duplicates: number
+  updated: number
+  removed: number
+  /** Dated before the account's register start date. */
+  beforeStart: number
+}
+
+// ---- QFX / OFX import -------------------------------------------------------
+
+export type OfxPreviewAccount = {
+  /** Identity of the account in the file (bank id + account id). */
+  key: string
+  /** Last 4 of the account id, for display. */
+  mask: string
+  type: 'bank' | 'credit'
+  rowCount: number
+  range: { from: ISODate; to: ISODate } | null
+  /** The Budgeter account this file account maps to, if known. */
+  accountId: number | null
+  /** Rows already imported before. */
+  duplicates: number
+  /** Rows dated before the mapped account's register start date. */
+  beforeStart: number
+  ledgerBalanceCents: number | null
+}
+
+export type OfxPreview = {
+  accounts: OfxPreviewAccount[]
+  error?: string
+}
+
+// ---- Plaid ------------------------------------------------------------------
+
+export type PlaidItemStatus = 'ok' | 'login_required' | 'error'
+
+export type PlaidLinkedAccount = {
+  plaidAccountId: string
+  name: string
+  mask: string | null
+  type: string
+  subtype: string | null
+  /** Current balance as Plaid last reported it (account sign: card debt is negative). */
+  balanceCents: number | null
+  /** Budgeter account it feeds, if mapped. */
+  accountId: number | null
+}
+
+export type PlaidItem = {
+  id: number
+  institutionName: string | null
+  status: PlaidItemStatus
+  lastError: string | null
+  lastSyncedAt: string | null
+  accounts: PlaidLinkedAccount[]
+}
+
+export type PlaidStatus = {
+  enabled: boolean
+  /** Why Plaid is off (missing settings), when it is. */
+  reason: string | null
+  items: PlaidItem[]
+}
+
+export type PlaidSyncResult = IngestResult & { items: number; errors: string[] }

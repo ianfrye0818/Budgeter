@@ -2,9 +2,9 @@
  * Month plan data access: building the plan response, creating months and
  * writing allocations. Routes stay thin and call into here.
  */
-import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, lt, lte, sql } from 'drizzle-orm'
 
-import { monthOf, type YearMonth } from '@shared/dates'
+import { addDays, daysBetween, monthOf, type ISODate, type YearMonth } from '@shared/dates'
 import { generatePaydays } from '@shared/paydays'
 import { copyPlan, fillFromDefaults, isPeriodicLump, type AllocationWrite } from '@shared/planning'
 import type { MonthListItem, MonthPlan, PlanAllocation } from '@shared/types'
@@ -260,3 +260,16 @@ export function paydayForDate(db: Conn, date: string) {
   return (onOrBefore.at(-1) ?? days[0]).id
 }
 
+
+/** How far a deposit can be from a payday and still count as that payday's pay. */
+export const INCOME_WINDOW_DAYS = 7
+
+/** The payday whose pay a deposit on `date` is: the closest one within a week (any month). */
+export function nearestPayday(db: Conn, date: ISODate) {
+  const candidates = db
+    .select({ id: paydays.id, date: paydays.date })
+    .from(paydays)
+    .where(and(gte(paydays.date, addDays(date, -INCOME_WINDOW_DAYS)), lte(paydays.date, addDays(date, INCOME_WINDOW_DAYS))))
+    .all()
+  return candidates.sort((a, b) => Math.abs(daysBetween(date, a.date)) - Math.abs(daysBetween(date, b.date)))[0]?.id ?? null
+}

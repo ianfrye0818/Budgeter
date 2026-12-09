@@ -23,7 +23,30 @@ const createdAt = () =>
     .default(sql`(CURRENT_TIMESTAMP)`)
 const bool = (name: string) => integer(name, { mode: 'boolean' }).notNull().default(false)
 
-/** Bank accounts and cards that bills get paid from (spreadsheet column T). */
+/**
+ * A bank connection made through Plaid Link (one login at one institution,
+ * possibly several accounts). The access token is encrypted with
+ * BUDGET_SECRET_KEY (see server/secrets.ts) and never leaves the server.
+ */
+export const plaidItems = sqliteTable('plaid_items', {
+  id: id(),
+  itemId: text('item_id').notNull().unique(),
+  accessTokenEnc: text('access_token_enc').notNull(),
+  institutionId: text('institution_id'),
+  institutionName: text('institution_name'),
+  /** /transactions/sync cursor; null = start from the beginning. */
+  cursor: text('cursor'),
+  status: text('status', { enum: ['ok', 'login_required', 'error'] })
+    .notNull()
+    .default('ok'),
+  lastError: text('last_error'),
+  lastSyncedAt: text('last_synced_at'),
+  /** The item's accounts as Plaid last listed them (JSON PlaidLinkedAccount[] without accountId). */
+  accountsJson: text('accounts_json'),
+  createdAt: createdAt(),
+})
+
+/** Bank accounts and cards that bills get paid from (spreadsheet column T). Each has a register. */
 export const accounts = sqliteTable('accounts', {
   id: id(),
   name: text('name').notNull().unique(),
@@ -32,6 +55,21 @@ export const accounts = sqliteTable('accounts', {
     .default('checking'),
   sortOrder: integer('sort_order').notNull().default(0),
   archived: bool('archived'),
+  /** Bank name, for display ("Chase", "Apple Card"). */
+  institution: text('institution'),
+  /** Last digits of the account number, as the bank shows them. */
+  mask: text('mask'),
+  /** The register starts here: downloads dated earlier are ignored. Null = no cutover (keep all). */
+  registerStartDate: text('register_start_date'),
+  /** Balance on registerStartDate, before any register entry (account sign: card debt is negative). */
+  openingBalanceCents: integer('opening_balance_cents').notNull().default(0),
+  plaidItemId: integer('plaid_item_id').references(() => plaidItems.id, { onDelete: 'set null' }),
+  plaidAccountId: text('plaid_account_id').unique(),
+  /** Identity of the account in QFX/OFX files (bank id + account id), remembered after the first import. */
+  ofxAccountKey: text('ofx_account_key').unique(),
+  /** Balance the bank last reported (account sign) and when. */
+  bankBalanceCents: integer('bank_balance_cents'),
+  bankBalanceAt: text('bank_balance_at'),
   createdAt: createdAt(),
 })
 
@@ -207,6 +245,13 @@ export const transactions = sqliteTable(
     sourceCategory: text('source_category'),
     /** The source's payee for the row (e.g. Quicken "Petco"), so a fix can become a rule. */
     sourcePayee: text('source_payee'),
+    /**
+     * Set when this row is the budget posting of a register split. Such rows
+     * are written only by services/register.ts; null = legacy/budget-only row.
+     */
+    splitId: integer('split_id')
+      .unique()
+      .references((): AnySQLiteColumn => registerSplits.id, { onDelete: 'cascade' }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -214,6 +259,105 @@ export const transactions = sqliteTable(
     index('transactions_payday_idx').on(t.paydayId),
     index('transactions_payee_idx').on(t.payeeId),
     index('transactions_date_idx').on(t.date),
+  ],
+)
+
+/**
+ * One line in an account register (Quicken-style). Amounts use the bank's
+ * sign: negative = money out of the account / a card charge.
+ *
+ * reviewStatus mirrors Quicken's icons:
+ *   manual   typed in by hand, no download yet       (orange pencil)
+ *   matched  a download matched it, not yet accepted (blue pencil)
+ *   new      created from a download, not accepted   (blue dot)
+ *   reviewed accepted                                (no icon)
+ */
+export const registerEntries = sqliteTable(
+  'register_entries',
+  {
+    id: id(),
+    accountId: integer('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    date: text('date').notNull(),
+    /** Who the money went to/came from (Quicken's "payee"; not a budget line). */
+    payeeName: text('payee_name').notNull().default(''),
+    amountCents: integer('amount_cents').notNull(),
+    checkNumber: text('check_number'),
+    memo: text('memo'),
+    reviewStatus: text('review_status', { enum: ['manual', 'matched', 'new', 'reviewed'] })
+      .notNull()
+      .default('manual'),
+    cleared: text('cleared', { enum: ['uncleared', 'cleared', 'reconciled'] })
+      .notNull()
+      .default('uncleared'),
+    /** The other side of a transfer between two of your accounts. */
+    transferEntryId: integer('transfer_entry_id').references((): AnySQLiteColumn => registerEntries.id, {
+      onDelete: 'set null',
+    }),
+    /** The bank withdrew the download behind a reviewed entry; shown as a warning. */
+    bankRemoved: bool('bank_removed'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('register_entries_account_date_idx').on(t.accountId, t.date),
+    index('register_entries_review_idx').on(t.reviewStatus),
+  ],
+)
+
+/** How an entry's amount is categorized. Splits always add up to the entry. */
+export const registerSplits = sqliteTable(
+  'register_splits',
+  {
+    id: id(),
+    entryId: integer('entry_id')
+      .notNull()
+      .references(() => registerEntries.id, { onDelete: 'cascade' }),
+    /** Account sign, like the entry. */
+    amountCents: integer('amount_cents').notNull(),
+    /** budget = a budget line (payee); income = a paycheck; transfer = to/from another account. */
+    kind: text('kind', { enum: ['budget', 'income', 'transfer', 'uncategorized'] })
+      .notNull()
+      .default('uncategorized'),
+    payeeId: integer('payee_id').references(() => payees.id, { onDelete: 'set null' }),
+    incomeSourceId: integer('income_source_id').references(() => incomeSources.id, { onDelete: 'set null' }),
+    transferAccountId: integer('transfer_account_id').references(() => accounts.id, { onDelete: 'set null' }),
+    memo: text('memo'),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (t) => [index('register_splits_entry_idx').on(t.entryId)],
+)
+
+/**
+ * A transaction as the bank sent it (Plaid or a QFX/OFX file). Kept apart
+ * from register entries so a match can be undone without losing either side.
+ */
+export const downloadedTransactions = sqliteTable(
+  'downloaded_transactions',
+  {
+    id: id(),
+    accountId: integer('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    source: text('source', { enum: ['plaid', 'ofx'] }).notNull(),
+    /** Plaid transaction_id or OFX FITID. */
+    externalId: text('external_id').notNull(),
+    date: text('date').notNull(),
+    /** Account sign: negative = money out. */
+    amountCents: integer('amount_cents').notNull(),
+    name: text('name').notNull().default(''),
+    merchantName: text('merchant_name'),
+    /** The bank's category (Plaid personal_finance_category), for rules. */
+    bankCategory: text('bank_category'),
+    checkNumber: text('check_number'),
+    raw: text('raw'),
+    entryId: integer('entry_id').references(() => registerEntries.id, { onDelete: 'set null' }),
+    removedAt: text('removed_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('downloaded_unique').on(t.source, t.accountId, t.externalId),
+    index('downloaded_entry_idx').on(t.entryId),
   ],
 )
 
@@ -255,14 +399,16 @@ export const importRules = sqliteTable(
   'import_rules',
   {
     id: id(),
-    source: text('source').notNull(), // 'quicken'
+    /** 'quicken' (CSV import) or 'bank' (Plaid/QFX downloads). */
+    source: text('source').notNull(),
     kind: text('kind', { enum: ['category', 'payee'] }).notNull(),
     /** Loose key of the label (lowercase alphanumerics). */
     key: text('key').notNull(),
     /** The label as it appeared, for display. */
     label: text('label').notNull(),
-    target: text('target', { enum: ['payee', 'income', 'ignore'] }).notNull(),
-    /** Payee id or income source id, depending on target. */
+    /** 'transfer' (bank rules only): targetId is an account id. */
+    target: text('target', { enum: ['payee', 'income', 'ignore', 'transfer'] }).notNull(),
+    /** Payee id, income source id or account id, depending on target. */
     targetId: integer('target_id'),
     updatedAt: text('updated_at')
       .notNull()

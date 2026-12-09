@@ -6,6 +6,7 @@ import { allocationBatch, allocationUpsert, incomeUpsert, MAX_PAYDAY_MOVE_DAYS, 
 import type { DB } from '../db'
 import { allocations, incomeSources, paydayIncome, paydays, payees, transactions } from '../db/schema'
 import { writeAllocations } from '../services/plan'
+import { resyncMonth } from '../services/register'
 import { badRequest, body, conflict, idParam, notFound } from './helpers'
 
 /** /api/paydays — one payday's income and allocations. */
@@ -37,7 +38,13 @@ export function paydayRoutes(db: DB) {
       changes.scheduledDate = date === scheduled ? null : scheduled
     }
     if (!Object.keys(changes).length) return c.json(existing)
-    return c.json(db.update(paydays).set(changes).where(eq(paydays.id, id)).returning().get())
+    const row = db.transaction((tx) => {
+      const updated = tx.update(paydays).set(changes).where(eq(paydays.id, id)).returning().get()
+      // A moved payday can change which payday register spending and pay belong to.
+      if (changes.date) resyncMonth(tx, existing.monthId)
+      return updated
+    })
+    return c.json(row)
   })
 
   // Transactions would be lost, so a payday that has any can't be removed.

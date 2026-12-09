@@ -13,6 +13,7 @@ import { ZodError } from 'zod'
 
 import { requireAuth } from './auth'
 import type { DB } from './db'
+import type { PlaidSetup } from './services/plaid'
 import { accountRoutes } from './routes/accounts'
 import { actualsImportRoutes } from './routes/actuals-import'
 import { authRoutes } from './routes/auth'
@@ -23,7 +24,10 @@ import { fundRoutes } from './routes/funds'
 import { importRoutes } from './routes/import'
 import { incomeSourceRoutes } from './routes/income-sources'
 import { monthRoutes } from './routes/months'
+import { ofxImportRoutes } from './routes/ofx-import'
+import { plaidRoutes } from './routes/plaid'
 import { paydayRoutes } from './routes/paydays'
+import { registerRoutes } from './routes/register'
 import { settingRoutes } from './routes/settings'
 import { transactionRoutes } from './routes/transactions'
 import { trendRoutes } from './routes/trends'
@@ -34,6 +38,8 @@ export type CreateAppOptions = {
   auth?: boolean
   /** Folder containing drizzle-kit SQL migrations (used to upgrade older backups on restore). */
   migrationsFolder?: string
+  /** Plaid settings (Docker server only). Omitted = bank connections are off. */
+  plaid?: PlaidSetup
 }
 
 export function createApp(db: DB, options: CreateAppOptions = {}) {
@@ -61,6 +67,9 @@ export function createApp(db: DB, options: CreateAppOptions = {}) {
   api.route('/database', databaseRoutes(db, { migrationsFolder: options.migrationsFolder }))
   api.route('/import', importRoutes(db))
   api.route('/actuals-import', actualsImportRoutes(db))
+  api.route('/register', registerRoutes(db))
+  api.route('/ofx-import', ofxImportRoutes(db))
+  api.route('/plaid', plaidRoutes(db, options.plaid))
 
   const app = new Hono()
   app.route('/api', api)

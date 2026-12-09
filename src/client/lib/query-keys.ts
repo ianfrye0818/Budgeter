@@ -13,4 +13,8 @@ export const qk = {
   funds: ['funds'] as const,
   debts: ['debts'] as const,
   databaseSummary: ['database-summary'] as const,
+  register: (accountId: number) => ['register', accountId] as const,
+  review: ['review'] as const,
+  bankRules: ['bank-rules'] as const,
+  plaid: ['plaid'] as const,
 }
