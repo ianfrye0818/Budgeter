@@ -478,5 +478,42 @@ export function goalPace(
   return { perPaydayCents: Math.ceil(left / paydays), paydays }
 }
 
+/**
+ * What a savings goal should get this month, and per empty payday (D80).
+ * The goal less what's carried in is spread evenly over this month's paydays
+ * (those after the fund starts and on or before the goal date) and the pay
+ * dates after this month through the goal date (`laterPaydays`).
+ *
+ * - `monthCents`: this month's even share, from the balance carried in, so it
+ *   doesn't move while you type. Null without a goal date.
+ * - `perPaydayCents`: suggestion for each empty payday this month: what's
+ *   still to go after this month's plan, over the empty paydays and later
+ *   ones. Null without a date or when nothing is left.
+ * - `toGoCents`: goal less carried in and this month's plan.
+ * Suggestions round up to whole dollars, since they're meant to be typed in.
+ */
+export function goalMonthPlan(
+  goal: { goalCents: number; goalDate: ISODate | null; openingDate: ISODate | null },
+  carriedCents: number,
+  paydays: { id: number; date: ISODate; plannedCents: number }[],
+  laterPaydays: number,
+): { monthCents: number | null; perPaydayCents: number | null; toGoCents: number; eligible: Set<number> } {
+  const eligible = paydays.filter(
+    (p) => (!goal.openingDate || p.date > goal.openingDate) && (!goal.goalDate || p.date <= goal.goalDate),
+  )
+  const planned = sumCents(eligible.map((p) => p.plannedCents))
+  const startLeft = Math.max(0, goal.goalCents - carriedCents)
+  const toGoCents = Math.max(0, goal.goalCents - carriedCents - planned)
+  const ids = new Set(eligible.map((p) => p.id))
+  if (!goal.goalDate) return { monthCents: null, perPaydayCents: null, toGoCents, eligible: ids }
+  const total = eligible.length + laterPaydays
+  const monthCents = total && eligible.length ? wholeUp((startLeft * eligible.length) / total) : null
+  const emptyHere = eligible.filter((p) => !p.plannedCents).length
+  const perPaydayCents = toGoCents > 0 && emptyHere ? wholeUp(toGoCents / (emptyHere + laterPaydays)) : null
+  return { monthCents, perPaydayCents, toGoCents, eligible: ids }
+}
+
+const wholeUp = (cents: number) => Math.ceil(cents / 100) * 100
+
 /** Under a dollar off is rounding ($654 planned for a $653.65 bill), not worth a warning. */
 const ignoreCents = (cents: number) => (cents < 100 ? 0 : cents)

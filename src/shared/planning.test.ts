@@ -9,6 +9,7 @@ import {
   dueMonthsOf,
   expectedForMonth,
   fundingPaydays,
+  goalMonthPlan,
   goalPace,
   goalPassed,
   isDueMonth,
@@ -388,5 +389,37 @@ describe('savings goals (D79)', () => {
     expect(goalPace({ ...goal, goalDate: null }, fridays, '2026-12-07')).toBeNull()
     expect(goalPace({ ...goal, balanceCents: 300000 }, fridays, '2026-12-07')).toBeNull()
     expect(goalPace(goal, fridays, '2027-01-02')).toBeNull()
+  })
+})
+
+describe('goal month plan (D80)', () => {
+  const goal = { goalCents: 300000, goalDate: '2027-01-08', openingDate: null }
+  const dec = [
+    { id: 1, date: '2026-12-04', plannedCents: 0 },
+    { id: 2, date: '2026-12-11', plannedCents: 0 },
+    { id: 3, date: '2026-12-18', plannedCents: 0 },
+    { id: 4, date: '2026-12-25', plannedCents: 0 },
+  ]
+
+  it('spreads what is left over this month and later paydays', () => {
+    // $2,000 left over 4 + 2 paydays: $333.34 each → month share $1,333.34 → $1,334.
+    expect(goalMonthPlan(goal, 100000, dec, 2)).toMatchObject({ monthCents: 133400, perPaydayCents: 33400, toGoCents: 200000 })
+  })
+
+  it('suggests less per empty payday once some are planned, but keeps the month share', () => {
+    const planned = dec.map((p) => (p.id === 1 ? { ...p, plannedCents: 100000 } : p))
+    // $1,000 to go over 3 empty + 2 later paydays.
+    expect(goalMonthPlan(goal, 100000, planned, 2)).toMatchObject({ monthCents: 133400, perPaydayCents: 20000, toGoCents: 100000 })
+  })
+
+  it('only counts paydays after the fund starts and on or before the date', () => {
+    const r = goalMonthPlan({ ...goal, goalDate: '2026-12-18', openingDate: '2026-12-05' }, 0, dec, 0)
+    expect([...r.eligible]).toEqual([2, 3])
+    expect(r).toMatchObject({ monthCents: 300000, perPaydayCents: 150000 })
+  })
+
+  it('has no suggestion without a date, or once the goal is covered', () => {
+    expect(goalMonthPlan({ ...goal, goalDate: null }, 100000, dec, 0)).toMatchObject({ monthCents: null, perPaydayCents: null, toGoCents: 200000 })
+    expect(goalMonthPlan(goal, 300000, dec, 2)).toMatchObject({ monthCents: 0, perPaydayCents: null, toGoCents: 0 })
   })
 })
