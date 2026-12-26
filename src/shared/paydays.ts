@@ -15,6 +15,11 @@ export type ScheduledSource = PaySchedule & { id: number; amountCents: number }
 
 const STEP: Record<Frequency, number> = { weekly: 7, biweekly: 14, none: 0 }
 
+/** Every date any active paycheck lands between two dates (inclusive), once each, in order. */
+export function activePayDates(sources: (PaySchedule & { active: boolean })[], from: ISODate, to: ISODate): ISODate[] {
+  return [...new Set(sources.filter((s) => s.active).flatMap((s) => payDatesBetween(s, from, to)))].sort()
+}
+
 /** Pay dates for one schedule that fall between `from` and `to`, inclusive. */
 export function payDatesBetween(schedule: PaySchedule, from: ISODate, to: ISODate): ISODate[] {
   const step = STEP[schedule.frequency]

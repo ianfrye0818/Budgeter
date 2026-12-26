@@ -1,22 +1,26 @@
-import { CalendarClock, PiggyBank, Receipt } from 'lucide-react'
+import { CalendarClock, Receipt } from 'lucide-react'
 import { Fragment, useMemo, type ReactNode } from 'react'
 
 import { GridCell } from '@/components/grid-cell'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { formatDate, monthEnd, todayISO } from '@shared/dates'
+import { addDays, formatDate, monthEnd, todayISO } from '@shared/dates'
 import { formatCents, formatPlain } from '@shared/money'
 import {
   allocationActual,
   allocKey,
   checkFundMonth,
   expectedForMonth,
+  goalMonthPlan,
   goalPassed,
   summarizeActuals,
   summarizePlan,
+  type FundMonthCheck,
 } from '@shared/planning'
+import { activePayDates } from '@shared/paydays'
 import type { MonthPlan, Payee, PlanAllocation } from '@shared/types'
+import { FundPopover } from '@/features/funds/fund-popover'
 
 import { useUpsertAllocation } from './api'
 import { AssignRestPopover } from './assign-rest-popover'
@@ -39,8 +43,8 @@ type Props = {
   renderPaydayActions?: (paydayId: number) => ReactNode
   /** Right-click on a cell: account override, note, transactions. */
   onCellDetails?: (cell: CellRef) => void
-  /** Current balance of each sinking fund, by payee id. */
-  fundBalances?: Map<number, number>
+  /** Edit a payee (from a sinking fund's popover). */
+  onEditPayee?: (payee: Payee) => void
   /** Each sinking fund's balance carried into this month, by payee id. */
   fundCarried?: Map<number, number>
   /** Show only payees matching this name or amount (see lib/search). */
@@ -48,7 +52,7 @@ type Props = {
 }
 
 /** Payee rows × payday columns. Each payday column should end at $0 left. */
-export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, onCellDetails, fundBalances, fundCarried, search = '' }: Props) {
+export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, onCellDetails, onEditPayee, fundCarried, search = '' }: Props) {
   const month = plan.month.id
   const actualMode = mode === 'actual'
   const upsert = useUpsertAllocation(month)
@@ -297,20 +301,30 @@ export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, 
                   const expected = notStarted ? null : expectedForMonth(payee, plan.paydays.length, monthNumber)
                   // Sinking funds count what they already hold, and can also be over full (D78).
                   const carried = payee.isFund && !notStarted ? fundCarried?.get(payee.id) : undefined
+                  // Only paydays after the fund's starting date add to it.
+                  const fundPlanned = plan.paydays
+                    .filter((p) => !payee.fundOpeningDate || p.date > payee.fundOpeningDate)
+                    .reduce((sum, p) => sum + (at(p.id, payee.id)?.plannedCents ?? 0), 0)
                   const fund =
                     carried === undefined
                       ? null
-                      : checkFundMonth(
-                          payee,
-                          plan.paydays.length,
-                          monthNumber,
-                          carried,
-                          // Only paydays after the fund's starting date add to it.
-                          plan.paydays
-                            .filter((p) => !payee.fundOpeningDate || p.date > payee.fundOpeningDate)
-                            .reduce((sum, p) => sum + (at(p.id, payee.id)?.plannedCents ?? 0), 0),
-                        )
+                      : checkFundMonth(payee, plan.paydays.length, monthNumber, carried, fundPlanned)
                   const short = fund ? fund.shortCents > 0 : expected !== null && plannedTotal < expected
+                  // A savings goal's pace this month and per empty payday (D80).
+                  const goal =
+                    fund?.kind === 'target' && !fund.funded
+                      ? goalMonthPlan(
+                          { goalCents: payee.defaultAmountCents, goalDate: payee.goalDate, openingDate: payee.fundOpeningDate },
+                          fund.carriedCents,
+                          plan.paydays.map((p) => ({ id: p.id, date: p.date, plannedCents: at(p.id, payee.id)?.plannedCents ?? 0 })),
+                          payee.goalDate && payee.goalDate > monthEnd(month)
+                            ? activePayDates(plan.incomeSources, addDays(monthEnd(month), 1), payee.goalDate).length
+                            : 0,
+                        )
+                      : null
+                  const fundNote = actualMode
+                    ? carried !== undefined && fundLeftNote(payee, carried, fundPlanned, actualTotal ?? 0)
+                    : fund && fundNeedNote(payee, fund, goal)
                   return (
                     <tr key={payee.id} className="group/row hover:bg-grid-hover">
                       <th
@@ -321,15 +335,7 @@ export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, 
                           <span className={cn('truncate', payee.archived && 'text-muted-foreground line-through')}>
                             {payee.name}
                           </span>
-                          {payee.isFund && (
-                            <span
-                              className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums"
-                              title="Sinking fund balance today"
-                            >
-                              <PiggyBank className="size-3.5" aria-label="Sinking fund" />
-                              {fundBalances?.has(payee.id) && formatCents(fundBalances.get(payee.id)!, { whole: true })}
-                            </span>
-                          )}
+                          {payee.isFund && <FundPopover payee={payee} onEdit={onEditPayee} />}
                           <span className="ml-auto">{renderPayeeActions?.(payee)}</span>
                         </div>
                       </th>
@@ -397,7 +403,17 @@ export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, 
                                 row={row}
                                 col={col}
                                 value={planned}
-                                title={alloc?.note ?? undefined}
+                                placeholder={
+                                  goal?.perPaydayCents && goal.eligible.has(p.id) && !planned
+                                    ? formatPlain(goal.perPaydayCents)
+                                    : undefined
+                                }
+                                title={
+                                  alloc?.note ??
+                                  (goal?.perPaydayCents && goal.eligible.has(p.id) && !planned
+                                    ? `About ${formatCents(goal.perPaydayCents)} here keeps ${payee.name} on pace for its goal`
+                                    : undefined)
+                                }
                                 ariaLabel={`${payee.name} on ${formatDate(p.date)}`}
                                 onCommit={(cents) =>
                                   upsert.mutate({ paydayId: p.id, payeeId: payee.id, plannedCents: cents ?? 0 })
@@ -423,27 +439,34 @@ export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, 
                             >
                               {actualTotal !== undefined ? formatPlain(actualTotal) : <span className="text-muted-foreground/50">—</span>}
                             </div>
-                            {plannedTotal > 0 && (
-                              <div className="text-[11px] text-muted-foreground">of {formatPlain(plannedTotal)}</div>
+                            {fundNote ? (
+                              <FundNote note={fundNote} />
+                            ) : (
+                              plannedTotal > 0 && (
+                                <div className="text-[11px] text-muted-foreground">of {formatPlain(plannedTotal)}</div>
+                              )
                             )}
                           </div>
                         ) : (
-                          <div className="flex items-center justify-end gap-1.5">
-                            {fund && (fund.shortCents > 0 || fund.overCents > 0 || (fund.kind === 'target' && fund.funded)) ? (
-                              <FundWarning payee={payee} check={fund} paydayCount={plan.paydays.length} />
-                            ) : short && expected !== null && (
-                              <ShortfallWarning
-                                payee={payee}
-                                planned={plannedTotal}
-                                expected={expected}
-                                paydayCount={plan.paydays.length}
-                              />
-                            )}
-                            {plannedTotal ? (
-                              <span className="font-medium">{formatPlain(plannedTotal)}</span>
-                            ) : (
-                              <span className="text-muted-foreground/50">—</span>
-                            )}
+                          <div className="leading-tight">
+                            <div className="flex items-center justify-end gap-1.5">
+                              {fund && (fund.shortCents > 0 || fund.overCents > 0 || (fund.kind === 'target' && fund.funded)) ? (
+                                <FundWarning payee={payee} check={fund} paydayCount={plan.paydays.length} />
+                              ) : short && expected !== null && (
+                                <ShortfallWarning
+                                  payee={payee}
+                                  planned={plannedTotal}
+                                  expected={expected}
+                                  paydayCount={plan.paydays.length}
+                                />
+                              )}
+                              {plannedTotal ? (
+                                <span className="font-medium">{formatPlain(plannedTotal)}</span>
+                              ) : (
+                                <span className="text-muted-foreground/50">—</span>
+                              )}
+                            </div>
+                            {fundNote && <FundNote note={fundNote} />}
                           </div>
                         )}
                       </td>
@@ -455,6 +478,64 @@ export function PlanGrid({ plan, mode, renderPayeeActions, renderPaydayActions, 
           </tbody>
         </table>
       </div>
+    </div>
+  )
+}
+
+type FundNoteText = { text: string; title: string; tone?: 'bad' }
+
+const whole = (cents: number) => formatCents(cents, { whole: true })
+
+/** Plan view, under a fund's month total: what this month needs (D80). */
+function fundNeedNote(payee: Payee, c: FundMonthCheck, goal: ReturnType<typeof goalMonthPlan> | null): FundNoteText {
+  if (c.kind === 'target') {
+    const by = payee.goalDate ? ` by ${formatDate(payee.goalDate, { month: 'short', day: 'numeric', year: 'numeric' })}` : ''
+    const target = `${formatCents(c.fullCents)}${by}`
+    if (c.funded || !goal) {
+      return { text: 'goal reached', title: `${payee.name} reaches its goal of ${target} with what's saved and planned.` }
+    }
+    const toGo = `${formatCents(goal.toGoCents)} still to go after this month's plan.`
+    return goal.monthCents !== null
+      ? {
+          text: `~${whole(goal.monthCents)} · ${whole(goal.toGoCents)} to go`,
+          title: `About ${formatCents(goal.monthCents)} this month keeps ${payee.name} on pace for ${target}. ${toGo}`,
+        }
+      : {
+          text: `${whole(goal.toGoCents)} to go`,
+          title: `${toGo} Give ${payee.name} a goal date to get a suggested amount each payday.`,
+        }
+  }
+  const carried = c.carriedCents
+    ? c.carriedCents < 0
+      ? ` It overspent ${formatCents(-c.carriedCents)} before this month.`
+      : ` ${formatCents(c.carriedCents)} is already in it.`
+    : ''
+  const why =
+    c.kind === 'goal'
+      ? `${payee.name} saves ${formatCents(c.expectedCents)} a month toward ${formatCents(c.fullCents)}.${carried}`
+      : `A full month of ${payee.name} is ${formatCents(c.fullCents)}.${carried}`
+  return c.neededCents > 0
+    ? { text: `need ${whole(c.neededCents)}`, title: `${why} This month needs ${formatCents(c.neededCents)}.` }
+    : { text: 'covered', title: `${why} Nothing more is needed this month.` }
+}
+
+/** Actual view, under a fund's month total: what's left in it (D80). */
+function fundLeftNote(payee: Payee, carried: number, planned: number, spent: number): FundNoteText {
+  const left = carried + planned - spent
+  const title =
+    `${formatCents(carried)} carried in + ${formatCents(planned)} set aside this month` +
+    ` − ${formatCents(spent)} spent = ${formatCents(left)}`
+  if (left < 0) return { text: `${whole(-left)} over`, title, tone: 'bad' }
+  return { text: `${whole(left)} ${payee.defaultMode === 'goal' ? 'saved' : 'left'}`, title }
+}
+
+function FundNote({ note }: { note: FundNoteText }) {
+  return (
+    <div
+      className={cn('text-[11px] whitespace-nowrap', note.tone === 'bad' ? 'text-destructive' : 'text-muted-foreground')}
+      title={note.title}
+    >
+      {note.text}
     </div>
   )
 }
