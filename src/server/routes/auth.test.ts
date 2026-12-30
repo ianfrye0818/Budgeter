@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { AuthStatus, AuthUser } from '@shared/types'
+import type { AuthStatus, AuthUser, HouseholdUser } from '@shared/types'
 import { createApp } from '../app'
 import { openDb } from '../db'
 import { MIGRATIONS_DIR } from '../paths'
@@ -28,7 +28,7 @@ describe('/api/auth', () => {
     expect((await t.post('/auth/login', { username: 'admin', password: 'password123' })).status).toBe(400)
   })
 
-  it('creates one account on first-time setup, hashes credentials, and blocks creating a second account', async () => {
+  it('creates one account on first-time setup, hashes credentials, and locks setup afterwards', async () => {
     const t = createTestApp({ auth: true })
 
     // Short password rejected
@@ -65,7 +65,7 @@ describe('/api/auth', () => {
     })
     expect((await t.get('/accounts')).status).toBe(200)
 
-    // Second account creation is blocked (single-account only)
+    // Second account creation is blocked through setup (it needs no sign-in)
     const second = await t.post<{ error: string }>('/auth/setup', {
       username: 'other',
       password: 'another-password',
@@ -147,6 +147,62 @@ describe('/api/auth', () => {
     await t.post('/auth/logout')
     expect((await t.post('/auth/login', { username: 'ian', password: 'initial-password' })).status).toBe(401)
     expect((await t.post('/auth/login', { username: 'ian', password: 'updated-password' })).status).toBe(200)
+  })
+
+  it('lets a signed-in person add another login that shares the same budget', async () => {
+    const t = createTestApp({ auth: true })
+    await t.post('/auth/setup', { username: 'Ian', password: 'correct-horse-battery' })
+    const ianCookie = t.getCookie()!
+    await t.post('/accounts', { name: 'Joint Checking', type: 'checking' })
+
+    const added = await t.post<HouseholdUser>('/auth/users', { username: 'Partner', password: 'partner-password' })
+    expect(added.status).toBe(201)
+    expect(added.body).toEqual({ id: 2, username: 'Partner', createdAt: expect.any(String) })
+    // Adding someone doesn't switch who is signed in
+    expect(t.getCookie()).toBe(ianCookie)
+
+    // Same name in another case is taken (login ignores case); short passwords rejected
+    expect((await t.post('/auth/users', { username: 'partner', password: 'partner-password' })).status).toBe(409)
+    expect((await t.post('/auth/users', { username: 'kid', password: 'short' })).status).toBe(400)
+
+    const list = await t.get<HouseholdUser[]>('/auth/users')
+    expect(list.body.map((u) => u.username)).toEqual(['Ian', 'Partner'])
+    expect(JSON.stringify(list.body)).not.toContain('scrypt')
+
+    t.setCookie(undefined)
+    await t.post('/auth/login', { username: 'partner', password: 'partner-password' })
+    const accounts = await t.get<{ name: string }[]>('/accounts')
+    expect(accounts.body.map((a) => a.name)).toEqual(['Joint Checking'])
+
+    // One person's password change leaves the other signed in
+    await t.post('/auth/password', { currentPassword: 'partner-password', newPassword: 'updated-password' })
+    expect((await t.get('/accounts', { Cookie: ianCookie })).status).toBe(200)
+  })
+
+  it('removes a login and signs it out, but never your own', async () => {
+    const t = createTestApp({ auth: true })
+    await t.post('/auth/setup', { username: 'Ian', password: 'correct-horse-battery' })
+    const ianCookie = t.getCookie()!
+    await t.post('/auth/users', { username: 'Partner', password: 'partner-password' })
+    t.setCookie(undefined)
+    await t.post('/auth/login', { username: 'Partner', password: 'partner-password' })
+    const partnerCookie = t.getCookie()!
+
+    t.setCookie(ianCookie)
+    expect((await t.delete('/auth/users/1')).status).toBe(400)
+    expect((await t.delete('/auth/users/99')).status).toBe(404)
+    expect((await t.delete('/auth/users/2')).status).toBe(204)
+    expect((await t.get('/accounts', { Cookie: partnerCookie })).status).toBe(401)
+    expect((await t.get('/accounts')).status).toBe(200)
+  })
+
+  it('requires sign-in to list, add or remove logins', async () => {
+    const t = createTestApp({ auth: true })
+    await t.post('/auth/setup', { username: 'Ian', password: 'correct-horse-battery' })
+    await t.post('/auth/logout')
+    expect((await t.get('/auth/users')).status).toBe(401)
+    expect((await t.post('/auth/users', { username: 'x', password: 'long-enough-pw' })).status).toBe(401)
+    expect((await t.delete('/auth/users/1')).status).toBe(401)
   })
 
   it('rate limits repeated failed logins', async () => {

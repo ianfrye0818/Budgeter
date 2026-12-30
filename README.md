@@ -62,7 +62,7 @@ docker run -d -p 127.0.0.1:4173:4173 -v budgeter-data:/data budgeter
 
 The image serves the API and the built app on port 4173. The database is stored at `/data/budget.db` in the `budgeter-data` volume, so it survives rebuilds. To start from an existing database, copy it in while the container is stopped (for example `docker cp budget.db <container>:/data/budget.db`). Migrations apply on start.
 
-On first launch, you'll be prompted to create your single login account (password is hashed with scrypt and stored in the database, with HttpOnly session cookies). The port is still published on localhost by default — put it behind an HTTPS reverse proxy before exposing it to a network. `.dockerignore` lets in only the files the build needs, so `data/`, `.env` files and other local files never enter the image.
+On first launch, you'll be prompted to create your login (password is hashed with scrypt and stored in the database, with HttpOnly session cookies). To share the budget, open the account menu → **Manage people** and add a login for each person. Everyone sees and edits the same budget, and anyone can add or remove other logins. The port is still published on localhost by default — put it behind an HTTPS reverse proxy before exposing it to a network. `.dockerignore` lets in only the files the build needs, so `data/`, `.env` files and other local files never enter the image.
 
 | Variable | Default in image | |
 | --- | --- | --- |

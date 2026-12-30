@@ -72,7 +72,7 @@ export function AuthScreen({ mode }: { mode: 'setup' | 'login' }) {
             <CardTitle>{isSetup ? 'Create your account' : 'Sign in'}</CardTitle>
             <CardDescription>
               {isSetup
-                ? 'First-time setup: create a single account to protect your budget.'
+                ? 'First-time setup: create your account. You can add other people after you sign in.'
                 : 'Enter your credentials to open your budget.'}
             </CardDescription>
           </CardHeader>

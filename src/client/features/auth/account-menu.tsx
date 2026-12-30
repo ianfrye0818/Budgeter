@@ -1,4 +1,4 @@
-import { CircleAlert, KeyRound, LogOut, User } from 'lucide-react'
+import { CircleAlert, KeyRound, LogOut, User, Users } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 
@@ -23,11 +23,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
 import { useAuthStatus, useChangePassword, useLogout } from './api'
+import { PeopleDialog } from './people-dialog'
 
 export function AccountMenu() {
   const { data } = useAuthStatus()
   const logout = useLogout()
   const [passwordOpen, setPasswordOpen] = useState(false)
+  const [peopleOpen, setPeopleOpen] = useState(false)
 
   if (!data?.authEnabled || !data.user) return null
 
@@ -46,6 +48,10 @@ export function AccountMenu() {
             <p className="truncate font-medium text-foreground">{data.user.username}</p>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => setPeopleOpen(true)}>
+            <Users />
+            Manage people
+          </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setPasswordOpen(true)}>
             <KeyRound />
             Change password
@@ -57,6 +63,7 @@ export function AccountMenu() {
         </DropdownMenuContent>
       </DropdownMenu>
 
+      <PeopleDialog open={peopleOpen} onOpenChange={setPeopleOpen} currentUserId={data.user.id} />
       <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
     </>
   )

@@ -157,6 +157,18 @@
 }
 .electron-mac .app-titlebar {
   -webkit-app-region: drag;
+  transition: padding-left 200ms linear;
+}
+/* The traffic lights end ~68px from the window edge. When the sidebar is
+   collapsed to its 3rem icon rail (or hidden entirely on narrow windows),
+   the top bar sits under them, so push its contents clear. */
+.electron-mac [data-slot="sidebar"][data-state="collapsed"] ~ [data-slot="sidebar-inset"] .app-titlebar {
+  padding-left: 2.25rem;
+}
+@media (max-width: 767px) {
+  .electron-mac .app-titlebar {
+    padding-left: 5.25rem;
+  }
 }
 .electron-mac .app-titlebar :is(button, a, input, [role="button"]) {
   -webkit-app-region: no-drag;

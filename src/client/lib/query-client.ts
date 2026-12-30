@@ -7,9 +7,10 @@ import { qk } from './query-keys'
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      // Single local user: data only changes when we change it.
+      // Someone else in the household may be editing the same budget, so
+      // coming back to the tab picks up their changes.
       staleTime: 30_000,
-      refetchOnWindowFocus: false,
+      refetchOnWindowFocus: true,
       retry: (count, error) => !(error instanceof ApiError && error.status === 401) && count < 1,
     },
   },

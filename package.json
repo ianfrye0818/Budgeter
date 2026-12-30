@@ -22,7 +22,9 @@
     "electron": "npm run build:electron && electron .",
     "app:dir": "npm run build:electron && electron-builder --mac --dir; npm rebuild better-sqlite3",
     "app:dist": "npm run build:electron && electron-builder --mac; npm rebuild better-sqlite3",
-    "build:server": "node scripts/build-server.mjs"
+    "build:server": "node scripts/build-server.mjs",
+    "demo:seed": "tsx src/server/seed-demo.ts",
+    "demo:app": "BUDGET_DB_PATH=\"$PWD/data/demo/budget.db\" /Applications/Budgeter.app/Contents/MacOS/Budgeter --user-data-dir=\"$PWD/data/demo/electron\""
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0"
