@@ -219,6 +219,8 @@ const password = z
   .max(128, 'Password must be 128 characters or fewer')
 
 export const authSetup = z.object({ username, password })
+/** Adding another person to the household takes the same fields as first-time setup. */
+export const authUserCreate = authSetup
 export const authLogin = z.object({
   username: z.string().trim().min(1, 'Username is required').max(50),
   password: z.string().min(1, 'Password is required').max(128),
@@ -228,6 +230,7 @@ export const authPasswordChange = z.object({
   newPassword: password,
 })
 export type AuthSetup = z.input<typeof authSetup>
+export type AuthUserCreate = z.input<typeof authUserCreate>
 export type AuthLogin = z.input<typeof authLogin>
 export type AuthPasswordChange = z.input<typeof authPasswordChange>
 

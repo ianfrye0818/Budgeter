@@ -290,7 +290,7 @@ export const settings = sqliteTable('settings', {
   value: text('value').notNull(),
 })
 
-/** Local user account (currently single-account). */
+/** A person's login. Everyone who can sign in shares the one budget; there are no roles. */
 export const users = sqliteTable('users', {
   id: id(),
   username: text('username').notNull().unique(),

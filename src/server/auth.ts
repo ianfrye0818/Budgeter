@@ -199,7 +199,7 @@ export function createLoginRateLimiter({
   // Key on the socket address, not X-Forwarded-For: any client can set that
   // header and rotate it to dodge the limit. Behind a reverse proxy every
   // request shares the proxy's address, so the limit becomes global, which
-  // still suits a single-account app.
+  // still suits a household app.
   function clientKey(c: Context) {
     try {
       return getConnInfo(c).remote.address ?? 'local'

@@ -300,6 +300,9 @@ export type AuthUser = {
   username: string
 }
 
+/** A login in the household, as listed under "Manage people". */
+export type HouseholdUser = AuthUser & { createdAt: string }
+
 export type AuthStatus = {
   authEnabled: boolean
   needsSetup: boolean

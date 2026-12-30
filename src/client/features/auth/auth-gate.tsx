@@ -10,7 +10,7 @@ import { AuthScreen } from './auth-screen'
 /**
  * Blocks mounting app routes until the user is signed in (or auth is disabled,
  * as in the local Mac desktop app). On a fresh database, prompts to create the
- * single account first.
+ * first account.
  */
 export function AuthGate({ children }: { children: ReactNode }) {
   const { data, isPending, isError, refetch } = useAuthStatus()

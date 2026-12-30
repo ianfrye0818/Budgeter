@@ -43,6 +43,8 @@ export function GridCell({
   // Mirror of `draft` that updates synchronously: Enter commits and moves focus,
   // and the resulting blur must not commit the same edit a second time.
   const draftRef = useRef<string | null>(null)
+  // Text the cell had when focused, to tell a real edit from just passing through.
+  const initialRef = useRef<string | null>(null)
   const cancelled = useRef(false)
   const justFocused = useRef(false)
 
@@ -59,6 +61,9 @@ export function GridCell({
       cancelled.current = false
       return
     }
+    // Compare with the focused text, not `value`: a refetch may have brought in
+    // someone else's newer amount, and an untouched cell must not undo it.
+    if (text === initialRef.current) return
     const next = text === '' ? emptyValue : parseMoney(text)
     if (next === null && text !== '') {
       toast.error(`Couldn't read "${text}" as an amount`)
@@ -102,6 +107,7 @@ export function GridCell({
           // Swap in the raw number and select it right away, so typing replaces it.
           const raw = centsToInput(value)
           e.currentTarget.value = raw
+          initialRef.current = raw
           setDraft(raw)
         }
         e.currentTarget.select()

@@ -2,8 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '@/lib/api'
 import { qk } from '@/lib/query-keys'
-import type { AuthLogin, AuthPasswordChange, AuthSetup } from '@shared/schemas'
-import type { AuthStatus, AuthUser } from '@shared/types'
+import type { AuthLogin, AuthPasswordChange, AuthSetup, AuthUserCreate } from '@shared/schemas'
+import type { AuthStatus, AuthUser, HouseholdUser } from '@shared/types'
 
 export function useAuthStatus() {
   return useQuery({
@@ -67,5 +67,27 @@ export function useChangePassword() {
   return useMutation({
     meta: { silentError: true },
     mutationFn: (input: AuthPasswordChange) => api.post<{ ok: true }>('/auth/password', input),
+  })
+}
+
+/** Everyone who can sign in to this budget. */
+export function useHouseholdUsers() {
+  return useQuery({ queryKey: qk.householdUsers, queryFn: () => api.get<HouseholdUser[]>('/auth/users') })
+}
+
+export function useAddHouseholdUser() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: { silentError: true },
+    mutationFn: (input: AuthUserCreate) => api.post<HouseholdUser>('/auth/users', input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.householdUsers }),
+  })
+}
+
+export function useRemoveHouseholdUser() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api.delete(`/auth/users/${id}`),
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.householdUsers }),
   })
 }
